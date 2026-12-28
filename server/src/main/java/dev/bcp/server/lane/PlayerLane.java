@@ -1,0 +1,164 @@
+package dev.bcp.server.lane;
+
+import dev.bcp.server.ServerConfig;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Queue;
+import java.util.Set;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.TickTask;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+
+/**
+ * Lets players act in the middle of a slow tick.
+ *
+ * <p>Vanilla handles packets only after the whole world has ticked. The lane also handles them at <em>safe points</em>:
+ * between two entities or two block entities, where the world is never half-way through a change. It does not need to
+ * know what a packet does, so it works the same for every action and for the packets of other mods.
+ *
+ * <p>It cannot interrupt one entity, or one mod, that takes long all by itself.
+ */
+public final class PlayerLane {
+    /** How often the lane looks for work. Safe points can come many thousand times per tick. */
+    private static final long INTERVAL_NANOS = 2_000_000L;
+
+    private record Origin(ServerGamePacketListenerImpl sender, Packet<?> packet) {}
+
+    /** The packet that a network thread is handling right now. Everything it queues belongs to that packet. */
+    private static final ThreadLocal<Origin> ORIGIN = new ThreadLocal<>();
+    private static final Queue<LaneTask> WAITING = new ConcurrentLinkedQueue<>();
+
+    // Server thread
+    private static long nextLook;
+    private static boolean busy;
+    private static boolean everySafePoint;
+    /** Spent on packets since the latest safe point. */
+    private static long packetTime;
+
+    private PlayerLane() {}
+
+    /** For stress tests: looks for work at every safe point, however soon after the last one. */
+    public static void useEverySafePoint(boolean every) {
+        everySafePoint = every;
+    }
+
+    /** Network thread. */
+    public static void handling(ServerGamePacketListenerImpl sender, Packet<?> packet, Runnable handler) {
+        if (PacketKind.of(packet) == PacketKind.ACTION) {
+            ((PlayerTicks.Owner) sender).bcp$debt().onAction(System.nanoTime());
+        }
+        ORIGIN.set(new Origin(sender, packet));
+        try {
+            handler.run();
+        } finally {
+            ORIGIN.remove();
+        }
+    }
+
+    /** Any thread. Called for everything that is queued for the server thread. */
+    public static TickTask wrap(TickTask task, Runnable work) {
+        Origin origin = ORIGIN.get();
+        if (origin == null) {
+            return task;
+        }
+        if (!ServerConfig.PLAYER_LANE.get()) {
+            return new TickTask(task.getTick(), () -> PlayerTime.run(work));
+        }
+        LaneTask laneTask = new LaneTask(task.getTick(), work, origin.sender(), origin.packet());
+        WAITING.add(laneTask);
+        return laneTask;
+    }
+
+    /** Server thread. The world must not be in the middle of a change. */
+    public static void safePoint(ServerLevel level) {
+        MinecraftServer server = level.getServer();
+        // Pistons behave differently while a level handles its block ticks, so packets must not be handled then.
+        if (busy || level.isHandlingTick() || !server.isSameThread()) {
+            return;
+        }
+        long now = System.nanoTime();
+        if (now - nextLook < 0 && !everySafePoint) {
+            return;
+        }
+        busy = true;
+        long alreadyCounted = Cost.extraTicks + Cost.results;
+        packetTime = 0;
+        try {
+            // First the time that has passed, then what players did in it.
+            PlayerTicks.catchUp(server, now);
+            runWaiting(server);
+        } finally {
+            busy = false;
+            long end = System.nanoTime();
+            nextLook = end + INTERVAL_NANOS;
+            Cost.looking += end - now - packetTime - (Cost.extraTicks + Cost.results - alreadyCounted);
+        }
+    }
+
+    private static void runWaiting(MinecraftServer server) {
+        Set<ServerGamePacketListenerImpl> held = null;
+        for (Iterator<LaneTask> tasks = WAITING.iterator(); tasks.hasNext();) {
+            LaneTask task = tasks.next();
+            if (!task.isDone()) {
+                // One player's packets always stay in order.
+                if (task.kind == PacketKind.WAITS || held != null && held.contains(task.sender)) {
+                    held = held == null ? new HashSet<>() : held;
+                    held.add(task.sender);
+                    continue;
+                }
+                server.doRunTask(task);
+            }
+            tasks.remove();
+        }
+    }
+
+    static void perform(LaneTask task, Runnable work) {
+        // Also when vanilla's queue gets here first, so that results never wait for the next tick.
+        if (task.kind == PacketKind.QUIET) {
+            handle(work);
+        } else {
+            Results.sendAfter(task.sender, () -> handle(work));
+        }
+    }
+
+    private static void handle(Runnable work) {
+        long start = System.nanoTime();
+        PlayerTime.run(work);
+        packetTime += System.nanoTime() - start;
+    }
+
+    @SubscribeEvent
+    static void beforeLevel(LevelTickEvent.Pre event) {
+        atEdge(event);
+    }
+
+    @SubscribeEvent
+    static void afterLevel(LevelTickEvent.Post event) {
+        atEdge(event);
+    }
+
+    private static void atEdge(LevelTickEvent event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            safePoint(level);
+        }
+    }
+
+    /** Drops what vanilla's queue has already run. */
+    @SubscribeEvent
+    static void afterTick(ServerTickEvent.Post event) {
+        WAITING.removeIf(LaneTask::isDone);
+        Cost.onTick();
+    }
+
+    @SubscribeEvent
+    static void onServerStopped(ServerStoppedEvent event) {
+        WAITING.clear();
+    }
+}

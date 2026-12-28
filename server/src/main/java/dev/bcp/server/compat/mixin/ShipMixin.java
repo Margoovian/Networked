@@ -1,0 +1,38 @@
+package dev.bcp.server.compat.mixin;
+
+import dev.bcp.server.compat.Ships;
+import dev.ryanhcode.sable.companion.math.Pose3d;
+import dev.ryanhcode.sable.companion.math.Pose3dc;
+import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import dev.ryanhcode.sable.sublevel.SubLevel;
+import net.minecraft.world.level.Level;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+
+/** Only the server's half of a ship, so that singleplayer clients are left alone. */
+@Mixin(value = ServerSubLevel.class, remap = false)
+abstract class ShipMixin extends SubLevel implements Ships.Voyager {
+    @Unique
+    private long bcp$latestMove = Ships.nextMove();
+
+    private ShipMixin(Level level, int plotX, int plotZ, Pose3d pose) {
+        super(level, plotX, plotZ, pose);
+    }
+
+    /** Sable calls this right before the ship moves. */
+    @Override
+    public void updateLastPose() {
+        super.updateLastPose();
+        this.bcp$latestMove = Ships.nextMove();
+    }
+
+    @Override
+    public Pose3dc lastPose() {
+        return Ships.hidesLastMove() ? this.logicalPose() : super.lastPose();
+    }
+
+    @Override
+    public long bcp$latestMove() {
+        return this.bcp$latestMove;
+    }
+}

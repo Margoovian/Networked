@@ -1,0 +1,60 @@
+plugins {
+    id 'net.neoforged.moddev' version '2.0.151' apply false
+}
+
+subprojects {
+    apply plugin: 'java-library'
+    apply plugin: 'net.neoforged.moddev'
+
+    version = mod_version
+    group = mod_group_id
+    base.archivesName = "bcp-${project.name}"
+    java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+    neoForge {
+        version = project.neo_version
+        parchment {
+            mappingsVersion = project.parchment_mappings_version
+            minecraftVersion = project.parchment_minecraft_version
+        }
+    }
+
+    repositories {
+        mavenCentral()
+        // Only to compile against. Neither mod is needed to run BCP.
+        exclusiveContent {
+            forRepository { maven { url = 'https://maven.ryanhcode.dev/releases' } }
+            filter { includeGroupByRegex 'dev\\.ryanhcode\\..*' }
+        }
+    }
+
+    // For ships, as in Create Aeronautics.
+    ext.sable = [
+        "dev.ryanhcode.sable:sable-common-${minecraft_version}:${sable_version}",
+        "dev.ryanhcode.sable-companion:sable-companion-common-${minecraft_version}:${sable_companion_version}"
+    ]
+
+    dependencies {
+        testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+    }
+
+    tasks.named('processResources', ProcessResources) {
+        var properties = [mod_version: mod_version, neo_version: neo_version, minecraft_version_range: minecraft_version_range]
+        inputs.properties properties
+        filesMatching('META-INF/neoforge.mods.toml') { expand properties }
+    }
+
+    tasks.named('test', Test) {
+        useJUnitPlatform()
+        testLogging {
+            events 'failed'
+            exceptionFormat 'full'
+            showStandardStreams = true
+        }
+    }
+}

@@ -1,0 +1,14 @@
+{
+  "required": false,
+  "package": "dev.bcp.server.compat.mixin",
+  "plugin": "dev.bcp.server.compat.CompatMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "minVersion": "0.8",
+  "mixins": [
+    "ShipMixin",
+    "ShipPassengerMixin",
+    "ShipPassengerPacketMixin",
+    "Tt20CalculatorMixin",
+    "WavesEventHandlerMixin"
+  ]
+}

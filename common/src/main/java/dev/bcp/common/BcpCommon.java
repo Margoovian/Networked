@@ -1,0 +1,66 @@
+package dev.bcp.common;
+
+import dev.bcp.common.protocol.ClaimItemPayload;
+import dev.bcp.common.protocol.ClaimResultPayload;
+import dev.bcp.common.protocol.ClaimStatus;
+import dev.bcp.common.protocol.VerdictPayload;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadHandler;
+import net.neoforged.neoforge.network.registration.HandlerThread;
+import org.jetbrains.annotations.Nullable;
+
+/** The protocol shared by the server and client jars. Bundled inside both, and loaded once if both are present. */
+@Mod(BcpCommon.MOD_ID)
+public final class BcpCommon {
+    public static final String MOD_ID = "bcp_common";
+    private static final String PROTOCOL_VERSION = "1";
+
+    @Nullable
+    private static volatile ServerHooks serverHooks;
+    @Nullable
+    private static volatile ClientHooks clientHooks;
+
+    public BcpCommon(IEventBus modBus) {
+        modBus.addListener(BcpCommon::registerPayloads);
+    }
+
+    /** Call from the server jar's mod constructor. */
+    public static void setServerHooks(ServerHooks hooks) {
+        serverHooks = hooks;
+    }
+
+    /** Call from the client jar's mod constructor. */
+    public static void setClientHooks(ClientHooks hooks) {
+        clientHooks = hooks;
+    }
+
+    private static void registerPayloads(RegisterPayloadHandlersEvent event) {
+        // Optional: players and servers without the mod can still connect.
+        var registrar = event.registrar(PROTOCOL_VERSION).optional();
+        IPayloadHandler<ClaimItemPayload> onClaimItem = (payload, context) -> {
+            ServerHooks hooks = serverHooks;
+            if (hooks == null) {
+                // The client jar alone, in singleplayer or on a server.
+                context.reply(new ClaimResultPayload(payload.claimId(), payload.entityId(), ClaimStatus.DISABLED, 0));
+            } else if (context.player() instanceof ServerPlayer player) {
+                hooks.onClaimItem(player, payload);
+            }
+        };
+        registrar.executesOn(HandlerThread.NETWORK).playToServer(ClaimItemPayload.TYPE, ClaimItemPayload.CODEC, onClaimItem);
+        registrar.playToClient(VerdictPayload.TYPE, VerdictPayload.CODEC, (payload, context) -> {
+            ClientHooks hooks = clientHooks;
+            if (hooks != null) {
+                hooks.onVerdict(payload);
+            }
+        });
+        registrar.playToClient(ClaimResultPayload.TYPE, ClaimResultPayload.CODEC, (payload, context) -> {
+            ClientHooks hooks = clientHooks;
+            if (hooks != null) {
+                hooks.onClaimResult(payload);
+            }
+        });
+    }
+}

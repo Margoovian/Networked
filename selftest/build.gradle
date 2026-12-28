@@ -1,0 +1,120 @@
+import java.time.Duration
+
+// Tests that need a running game. This is a separate mod and is never released.
+['common', 'server', 'client'].each { evaluationDependsOn(":$it") }
+
+dependencies {
+    compileOnly project(':common')
+    compileOnly project(':server')
+    compileOnly project(':client')
+    sable.each { compileOnly(it) { transitive = false } }
+}
+
+// Each folder run/compat/<set>/ gets its own two runs, with the jars in its mods folder. Mods that only work in a client
+// go into client-mods. See the README.
+def compatSets = (rootProject.file('run/compat').listFiles() ?: []).findAll { new File(it, 'mods').directory }
+
+def raceDir = layout.buildDirectory.dir('race').get().asFile
+
+neoForge {
+    mods {
+        bcp_common { sourceSet project(':common').sourceSets.main }
+        bcp_server { sourceSet project(':server').sourceSets.main }
+        bcp_client { sourceSet project(':client').sourceSets.main }
+        bcpselftest { sourceSet sourceSets.main }
+    }
+
+    runs {
+        // Rules checked inside a real server. Exits by itself with the result.
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = rootProject.file('run/gametest')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'bcpselftest'
+        }
+
+        // A real client mining on a deliberately slow server. Prints timings and exits.
+        miningTest {
+            client()
+            gameDirectory = rootProject.file('run/mining')
+            systemProperty 'bcp.selftest', 'mining'
+        }
+
+        // A real client doing many different things on a slow server, with and without BCP.
+        actionTest {
+            client()
+            gameDirectory = rootProject.file('run/actions')
+            systemProperty 'bcp.selftest', 'actions'
+            programArguments.addAll '--width', '480', '--height', '270'
+        }
+
+        compatSets.each { set ->
+            create("compatActions_${set.name}") {
+                client()
+                gameDirectory = new File(set, 'actions')
+                systemProperty 'bcp.selftest', 'actions'
+                // -Pstage=127.0.0.1:25565 tests on a dedicated server that runs this mod with -Dbcp.selftest=dedicated.
+                if (providers.gradleProperty('stage').present) {
+                    systemProperty 'bcp.stage.server', providers.gradleProperty('stage').get()
+                    systemProperty 'bcp.stage.y', '250'
+                }
+                jvmArguments.add '-Xmx8G'
+                programArguments.addAll '--username', 'Tester', '--width', '480', '--height', '270'
+            }
+            create("compatGameTest_${set.name}") {
+                type = 'gameTestServer'
+                gameDirectory = new File(set, 'gametest')
+                systemProperty 'neoforge.enabledGameTestNamespaces', 'bcpselftest'
+            }
+        }
+
+        // Two real clients racing for one item. Start both with :selftest:raceTest, not one at a time.
+        raceHost {
+            client()
+            gameDirectory = rootProject.file('run/race-host')
+            systemProperty 'bcp.selftest', 'race-host'
+            systemProperty 'bcp.race.dir', raceDir.absolutePath
+            programArguments.addAll '--username', 'RaceHost', '--width', '480', '--height', '270'
+        }
+
+        // Has no server jar, like a normal player.
+        raceGuest {
+            client()
+            gameDirectory = rootProject.file('run/race-guest')
+            systemProperty 'bcp.selftest', 'race-guest'
+            systemProperty 'bcp.race.dir', raceDir.absolutePath
+            programArguments.addAll '--username', 'RaceGuest', '--width', '480', '--height', '270'
+            loadedMods = [mods.bcp_common, mods.bcp_client, mods.bcpselftest]
+        }
+    }
+}
+
+compatSets.each { set ->
+    [Actions: ['mods', 'client-mods'], GameTest: ['mods']].each { kind, sources ->
+        def copyMods = tasks.register("compatMods${kind}_${set.name}", Sync) {
+            from sources.collect { new File(set, it) }
+            into new File(set, "${kind.toLowerCase()}/mods")
+        }
+        tasks.named("runCompat${kind}_${set.name}") {
+            dependsOn copyMods
+            timeout = Duration.ofMinutes(6)
+        }
+    }
+}
+
+// Files from an earlier run would make the guest connect too early.
+def raceClean = tasks.register('raceClean', Delete) {
+    delete raceDir, rootProject.file('run/race-host/saves')
+}
+['runRaceHost', 'runRaceGuest'].each {
+    tasks.named(it) {
+        dependsOn raceClean
+        // The last of three limits. RaceProcess has the other two.
+        timeout = Duration.ofMinutes(5)
+    }
+}
+// Both games run at once because the configuration cache lets Gradle run tasks of one project in parallel.
+tasks.register('raceTest') {
+    group = 'verification'
+    description = 'Two real clients race for the same dropped item on a slow server.'
+    dependsOn 'runRaceHost', 'runRaceGuest'
+}

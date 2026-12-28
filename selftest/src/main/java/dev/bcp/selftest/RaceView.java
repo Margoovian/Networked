@@ -1,0 +1,124 @@
+package dev.bcp.selftest;
+
+import dev.bcp.client.ClientConfig;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.concurrent.ThreadLocalRandom;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+
+/**
+ * Watches one item at a time through one player's eyes, checking just before each frame is drawn. Runs in both games.
+ * It only looks at the inventory and the world, so it measures the same way with and without BCP.
+ */
+final class RaceView {
+    /** Longer than a slow tick plus the ping, so an answer that is still on its way is not missed. */
+    private static final int SETTLE_MICROS = 400_000;
+    /** Still lying there this long after we touched it: the server refuses to hand it over. */
+    private static final int REFUSED_MICROS = 2_000_000;
+    private static final int LYING_TICKS = 45;
+    private static final double WALK_RANGE = 4;
+    private static final double STEP = 1.5;
+
+    private enum State { WAITING, HAS_ITEM, GONE }
+
+    private ItemEntity item;
+    private boolean watching;
+    private int stepAtAge;
+    private State state;
+    private long touchedAt;
+    private long shownAt;
+    private long changedAt;
+    private int takenBack;
+    private int mostSeen;
+
+    /** Each new item starts a new round. */
+    @SubscribeEvent
+    void onJoin(EntityJoinLevelEvent event) {
+        if (!event.getLevel().isClientSide() || !(event.getEntity() instanceof ItemEntity joined)) {
+            return;
+        }
+        boolean sameItem = this.item != null && this.item.getId() == joined.getId();
+        this.item = joined;
+        if (sameItem) {
+            return;
+        }
+        this.watching = true;
+        // The random part spreads the steps over the server's tick.
+        this.stepAtAge = LYING_TICKS + ThreadLocalRandom.current().nextInt(5);
+        this.state = State.WAITING;
+        this.touchedAt = 0;
+        this.shownAt = 0;
+        this.changedAt = RaceProcess.now();
+        this.takenBack = 0;
+        this.mostSeen = 0;
+        this.checkTouch();
+    }
+
+    /** Steps to an item that has been lying nearby for a while. Items dropped within reach need no step. */
+    @SubscribeEvent
+    void onClientTick(ClientTickEvent.Pre event) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (!this.watching) {
+            ClientConfig.PREDICT_PICKUPS.set(!Files.exists(RaceProcess.VANILLA_ROUND));
+        }
+        if (this.watching && player != null && this.touchedAt == 0 && this.item.tickCount == this.stepAtAge && player.distanceTo(this.item) < WALK_RANGE) {
+            player.setPos(player.getX() + STEP, player.getY(), player.getZ());
+        }
+    }
+
+    @SubscribeEvent
+    void onFrame(RenderFrameEvent.Pre event) throws IOException {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (!this.watching || minecraft.player == null || minecraft.level == null) {
+            return;
+        }
+        if (!this.item.isRemoved()) {
+            this.checkTouch();
+        }
+        int count = count(minecraft.player.getInventory());
+        this.mostSeen = Math.max(this.mostSeen, count);
+        Entity shown = minecraft.level.getEntity(this.item.getId());
+        State seen = count > 0 ? State.HAS_ITEM : shown != null && !shown.isInvisible() ? State.WAITING : State.GONE;
+        long now = RaceProcess.now();
+        if (seen != this.state) {
+            if (this.state == State.HAS_ITEM) {
+                this.takenBack++;
+            }
+            if (seen == State.HAS_ITEM && this.shownAt == 0) {
+                this.shownAt = now;
+            }
+            this.state = seen;
+            this.changedAt = now;
+        }
+        boolean refused = this.touchedAt != 0 && now - Math.max(this.changedAt, this.touchedAt) > REFUSED_MICROS;
+        if (refused || seen != State.WAITING && now - this.changedAt > SETTLE_MICROS) {
+            this.watching = false;
+            new RaceReport(this.touchedAt, this.shownAt, this.changedAt, this.takenBack, this.mostSeen, count)
+                    .send(minecraft.getUser().getName(), this.item.getId());
+        }
+    }
+
+    /** The same box in which Player.aiStep looks for things to pick up. */
+    private void checkTouch() {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (this.touchedAt == 0 && player != null && player.getBoundingBox().inflate(1.0, 0.5, 1.0).intersects(this.item.getBoundingBox())) {
+            this.touchedAt = RaceProcess.now();
+        }
+    }
+
+    static int count(Inventory inventory) {
+        int count = 0;
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            count += inventory.getItem(slot).getCount();
+        }
+        return count;
+    }
+}

@@ -1,0 +1,25 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="bcp_common"
+version="${mod_version}"
+displayName="Better Client Prediction (protocol)"
+description='''
+Shared by the Better Client Prediction server and client mods.
+'''
+
+[[dependencies.bcp_common]]
+modId="neoforge"
+type="required"
+versionRange="[${neo_version},)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.bcp_common]]
+modId="minecraft"
+type="required"
+versionRange="${minecraft_version_range}"
+ordering="AFTER"
+side="BOTH"

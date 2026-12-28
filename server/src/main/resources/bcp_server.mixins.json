@@ -1,0 +1,25 @@
+{
+  "required": true,
+  "package": "dev.bcp.server.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "minVersion": "0.8",
+  "mixins": [
+    "ChunkHolderMixin",
+    "ChunkMapAccessor",
+    "ConnectionMixin",
+    "HopperBlockEntityMixin",
+    "ItemEntityMixin",
+    "LevelMixin",
+    "LivingEntityMixin",
+    "MinecraftServerMixin",
+    "ServerGamePacketListenerImplAccessor",
+    "ServerGamePacketListenerImplMixin",
+    "ServerPlayerGameModeMixin",
+    "ServerPlayerMixin",
+    "ServerboundPlayerActionPacketMixin",
+    "TrackedEntityAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

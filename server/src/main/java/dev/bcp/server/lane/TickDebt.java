@@ -1,0 +1,55 @@
+package dev.bcp.server.lane;
+
+/** Counts how many ticks a player should have had by now, but did not get. */
+public final class TickDebt {
+    /** Enough for a tick of 200 ms. Whatever a longer freeze costs is lost, so that players never fast-forward. */
+    private static final double MOST = 4.5;
+    /** Above 1, so that a healthy server's uneven ticks do not count as lag. */
+    private static final double DUE = 1.5;
+
+    private static final long ACTIVE_NANOS = 5_000_000_000L;
+
+    private double owed;
+    private long countedUntil;
+    private boolean started;
+    private volatile long lastAction = System.nanoTime();
+
+    /** Any thread. The player did something other than moving. */
+    public void onAction(long now) {
+        this.lastAction = now;
+    }
+
+    public boolean isActive(long now) {
+        return now - this.lastAction < ACTIVE_NANOS;
+    }
+
+    /** Vanilla ticked the player. */
+    public void onVanillaTick(long now, long nanosPerTick) {
+        if (this.started) {
+            this.count(now, nanosPerTick);
+        } else {
+            this.started = true;
+            this.countedUntil = now;
+        }
+        this.paid();
+    }
+
+    /** Players whom vanilla has never ticked are never due: they belong to a mod, or have not finished joining. */
+    public boolean isDue(long now, long nanosPerTick) {
+        if (this.started) {
+            this.count(now, nanosPerTick);
+        }
+        return this.owed >= DUE;
+    }
+
+    public void paid() {
+        this.owed = Math.max(this.owed - 1, -1);
+    }
+
+    private void count(long now, long nanosPerTick) {
+        double owed = this.owed + (double) (now - this.countedUntil) / nanosPerTick;
+        this.owed = Math.min(owed, MOST);
+        Cost.ticksLost += owed - this.owed;
+        this.countedUntil = now;
+    }
+}

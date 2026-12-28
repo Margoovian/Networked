@@ -1,0 +1,4 @@
+dependencies {
+    implementation project(':common')
+    jarJar project(':common')
+}

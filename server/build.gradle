@@ -1,0 +1,5 @@
+dependencies {
+    implementation project(':common')
+    jarJar project(':common')
+    sable.each { compileOnly(it) { transitive = false } }
+}
