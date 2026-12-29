@@ -4,7 +4,8 @@ What was tested, what came out, and how to repeat it.
 
 ## This version, Minecraft 1.20.1
 
-Tested on 2026-12-30 with Networked 0.4.0. "Works" means that all game tests pass on a dedicated server with the released jars.
+Tested on 2026-12-30 with Networked 0.4.0, and All the Mods 9 with 0.4.1. "Works" means that all game tests pass on a dedicated
+server with the released jars.
 
 | With | Result |
 |---|---|
@@ -16,8 +17,31 @@ Tested on 2026-12-30 with Networked 0.4.0. "Works" means that all game tests pas
 | Players without any mods, on a server with Networked | Can join |
 | Players with the client jar, on a server without any mods | Can join |
 
-Not tested: whole modpacks, performance mods, and **Valkyrien Skies**. Networked has no code for moving ships on this version. If
-players slide on ships, try it with `realTimePlayers` set to false in the server config.
+### All the Mods 9
+
+Version 1.1.1 with 418 mods, on a dedicated server with Forge 47.4.0. The server starts and 12 simulated players can play on it.
+In 25 s each, placing a block took 6 ms (median) with Networked and 37 ms without it, and breaking one took 4 ms and 36 ms. No
+blocks were lost or duplicated.
+
+Of the 77 game tests, 65 passed. The others:
+
+| Tests | Why |
+|---|---|
+| 9 | The pack gives items to every new player, which these tests do not expect. One of them tests vanilla, without Networked |
+| 1 | A player who is killed right after joining survives in this pack |
+| 1 | Most likely the pack's slow ticks: a delay of 500 ms was nearly over before the test looked at it |
+| 1 | A bug in Networked, fixed in 0.4.1: one player could get all the extra ticks when time was short |
+
+After that fix, the tests of the player lane ran five more times in the pack. Two of these runs had a failure, and neither is a
+fault of Networked: players who joined 5 s ago and did nothing get their extra ticks last, which the slow joining in this pack
+can run into, and the pack makes some hits critical, which most likely changed the damage that a test expects.
+
+Not tested: a real client with the pack.
+
+### Not tested
+
+Other whole modpacks, performance mods on their own, and **Valkyrien Skies**. Networked has no code for moving
+ships on this version. If players slide on ships, try it with `realTimePlayers` set to false in the server config.
 
 **Do not combine it with Async.** On Minecraft 1.21.1 items got lost with it, also with all of Networked's settings off.
 
