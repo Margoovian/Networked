@@ -12,7 +12,7 @@ import net.minecraft.world.clock.ClockTimeMarkers;
 import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -115,7 +115,7 @@ final class ActionStage {
 
         player.removeAllEffects();
         // Monsters of a normal world must not get in the way.
-        player.setInvulnerable(true);
+        player.setPermanentlyInvulnerable(true);
         player.teleportTo(level, 0.5, Y, 0.5, Set.of(), 0, -30, true);
 
         Pig pig = addPig(level);
@@ -168,7 +168,7 @@ final class ActionStage {
     }
 
     private static Pig addPig(ServerLevel level) {
-        Pig pig = new Pig(EntityType.PIG, level);
+        Pig pig = new Pig(EntityTypes.PIG, level);
         pig.setNoAi(true);
         pig.getAttribute(Attributes.MAX_HEALTH).setBaseValue(PIG_HEALTH);
         pig.setHealth(PIG_HEALTH);
@@ -184,7 +184,7 @@ final class ActionStage {
             int column = i % 10;
             int row = i / 10;
 
-            Entity stand = EntityType.ARMOR_STAND.create(level, EntitySpawnReason.COMMAND);
+            Entity stand = EntityTypes.ARMOR_STAND.create(level, EntitySpawnReason.COMMAND);
             stand.setPos(10.5 + column, Y, 10.5 + row);
             level.addFreshEntity(stand);
         }

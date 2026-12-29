@@ -6,7 +6,7 @@ license="MIT"
 modId="networked_client"
 version="${mod_version}"
 displayName="Networked! (client)"
-logoFile="networked_icon.png"
+iconFile="networked_icon.png"
 description='''
 Shows the result of your actions at once on servers running the server mod.
 '''

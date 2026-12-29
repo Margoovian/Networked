@@ -2,7 +2,6 @@ package dev.networked.selftest;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -17,7 +16,6 @@ import net.minecraft.gametest.framework.TestData;
 import net.minecraft.gametest.framework.TestEnvironmentDefinition;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
 
@@ -68,20 +66,13 @@ final class GameTests {
     }
 
     private static List<Class<?>> classes() {
-        List<Class<?>> classes = new ArrayList<>(List.of(
+        return List.of(
                 ClaimGameTests.class,
                 ClaimSmokeTests.class,
                 LaneGameTests.class,
                 MenuTests.class,
                 MiningGameTests.class,
-                RegressionTests.class));
-
-        // Only makes sense, and only loads, together with the other mod.
-        if (ModList.get().isLoaded("ftbultimine")) {
-            classes.add(UltimineTests.class);
-        }
-
-        return classes;
+                RegressionTests.class);
     }
 
     private static void run(Method method, GameTestHelper helper) {

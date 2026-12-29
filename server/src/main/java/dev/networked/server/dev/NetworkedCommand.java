@@ -8,6 +8,7 @@ import dev.networked.server.ServerConfig;
 import dev.networked.server.lane.Cost;
 import java.util.Collection;
 import java.util.Locale;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -28,7 +29,7 @@ public final class NetworkedCommand {
 
     public static void register(RegisterCommandsEvent event) {
         LiteralArgumentBuilder<CommandSourceStack> command = Commands.literal("networked")
-                .requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ADMINS))
                 .then(Commands.literal("status").executes(NetworkedCommand::showStatus));
 
         if (ServerConfig.DEV_TOOLS.get()) {

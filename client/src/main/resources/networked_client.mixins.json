@@ -4,15 +4,15 @@
   "compatibilityLevel": "JAVA_25",
   "minVersion": "0.8",
   "client": [
+    "AbstractInterpolationHandlerAccessor",
+    "AbstractInterpolationHandlerMixin",
     "BlockStatePredictionHandlerMixin",
     "ClientLevelAccessor",
     "ClientPacketListenerMixin",
     "EntityMixin",
     "EntityRenderDispatcherMixin",
-    "InterpolationHandlerMixin",
     "InventoryMixin",
     "LivingEntityMixin",
-    "LocalPlayerMixin",
     "MultiPlayerGameModeMixin"
   ],
   "injectors": {

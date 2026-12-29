@@ -42,12 +42,14 @@ import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundSetPlayerInventoryPacket;
 import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
 import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
+import net.minecraft.network.protocol.game.ServerboundClientTickEndPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
+import net.minecraft.world.entity.PositionMoveRotation;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -128,10 +130,14 @@ final class MockClient {
                 .map(ClientboundPlayerPositionPacket.class::cast)
                 .reduce((first, second) -> second);
 
-        latestTeleport.ifPresent(packet -> {
-            ServerboundAcceptTeleportationPacket confirmation = new ServerboundAcceptTeleportationPacket(packet.id());
-            this.player.connection.handleAcceptTeleportPacket(confirmation);
-        });
+        latestTeleport.ifPresent(packet -> this.player.connection.handleAcceptTeleportPacket(confirmationOf(packet)));
+    }
+
+    private static ServerboundAcceptTeleportationPacket confirmationOf(ClientboundPlayerPositionPacket packet) {
+        PositionMoveRotation place = packet.change();
+        Vec3 position = place.position();
+
+        return new ServerboundAcceptTeleportationPacket(packet.id(), position.x, position.y, position.z, place.yRot(), place.xRot());
     }
 
     /** One tick of the player, including vanilla's own item pickup. */
@@ -174,7 +180,13 @@ final class MockClient {
 
     /** Walks there in one packet. As in a real server, the packet waits for the server thread. */
     void sendMove(Vec3 position) {
-        this.send(new ServerboundMovePlayerPacket.Pos(position.x, position.y, position.z, true, false));
+        this.sendMove(new ServerboundMovePlayerPacket.Pos(position.x, position.y, position.z, true, false));
+    }
+
+    /** Ends the client's tick as well, because the server kicks players who move twice in one. */
+    void sendMove(ServerboundMovePlayerPacket packet) {
+        this.send(packet);
+        this.send(ServerboundClientTickEndPacket.INSTANCE);
     }
 
     /** Returns the claim's id without waiting for anything. */
@@ -361,7 +373,7 @@ final class MockClient {
         private void acceptBeingSentBack(ClientboundPlayerPositionPacket packet) {
             MockClient.this.sentBackTo = packet.change().position();
             MockClient.this.timesSentBack.incrementAndGet();
-            MockClient.this.send(new ServerboundAcceptTeleportationPacket(packet.id()));
+            MockClient.this.send(confirmationOf(packet));
         }
 
         private void record(Object message) {

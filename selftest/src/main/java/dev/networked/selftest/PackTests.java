@@ -2,6 +2,7 @@ package dev.networked.selftest;
 
 import com.mojang.logging.LogUtils;
 import java.util.List;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -33,7 +34,7 @@ final class PackTests {
     @SubscribeEvent
     void onRegisterCommands(RegisterCommandsEvent event) {
         var command = Commands.literal("networkedtests")
-                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS))
                 .executes(context -> {
                     this.start(context.getSource().getServer().overworld());
                     return 1;
@@ -49,9 +50,9 @@ final class PackTests {
                 .filter(test -> test.key().identifier().getNamespace().equals(GameTests.NAMESPACE))
                 .toList();
 
-        List<GameTestBatch> batches = GameTestBatchFactory.divideIntoBatches(tests, GameTestBatchFactory.DIRECT, level);
-        StructureGridSpawner spawner = new StructureGridSpawner(FIRST_STRUCTURE, STRUCTURES_PER_ROW, false);
-        GameTestRunner runner = GameTestRunner.Builder.fromBatches(batches, level).newStructureSpawner(spawner).build();
+        List<GameTestBatch> batches = GameTestBatchFactory.divideIntoBatches(tests, GameTestBatchFactory.DIRECT, level.getServer());
+        StructureGridSpawner spawner = new StructureGridSpawner(dimension -> FIRST_STRUCTURE, STRUCTURES_PER_ROW, false);
+        GameTestRunner runner = GameTestRunner.Builder.fromBatches(batches, level.getServer()).newStructureSpawner(spawner).build();
 
         this.tracker = new MultipleTestTracker(runner.getTestInfos());
         runner.start();

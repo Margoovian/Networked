@@ -156,8 +156,8 @@ public final class PickupPredictions {
             return false;
         }
 
-        Claim claim = session.book.byEntity(packet.getItemId());
-        return claim != null && claim.animated && packet.getPlayerId() == session.player.getId();
+        Claim claim = session.book.byEntity(packet.itemId());
+        return claim != null && claim.animated && packet.playerId() == session.player.getId();
     }
 
     public static void onItemTaken(ClientboundTakeItemEntityPacket packet) {
@@ -167,13 +167,13 @@ public final class PickupPredictions {
             return;
         }
 
-        Claim claim = session.book.byEntity(packet.getItemId());
+        Claim claim = session.book.byEntity(packet.itemId());
 
         if (claim == null) {
             return;
         }
 
-        boolean takenByUs = packet.getPlayerId() == session.player.getId();
+        boolean takenByUs = packet.playerId() == session.player.getId();
 
         if (takenByUs) {
             claim.animated = false;

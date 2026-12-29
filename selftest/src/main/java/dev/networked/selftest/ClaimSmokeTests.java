@@ -26,7 +26,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.animal.fox.Fox;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -88,7 +88,7 @@ public final class ClaimSmokeTests {
     @GameTest(batch = "claims", timeoutTicks = 400)
     public static void foxLeavesReservedItem(GameTestHelper helper) {
         rivalWaitsForRelease(helper, () -> {
-            Fox fox = helper.spawn(EntityType.FOX, FLOOR.above());
+            Fox fox = helper.spawn(EntityTypes.FOX, FLOOR.above());
 
             // Stays put, but still picks things up.
             fox.setNoAi(true);
@@ -98,7 +98,7 @@ public final class ClaimSmokeTests {
 
     @GameTest(batch = "claims", timeoutTicks = 400)
     public static void hopperLeavesReservedItem(GameTestHelper helper) {
-        rivalWaitsForRelease(helper, () -> helper.spawn(EntityType.HOPPER_MINECART, FLOOR.above()));
+        rivalWaitsForRelease(helper, () -> helper.spawn(EntityTypes.HOPPER_MINECART, FLOOR.above()));
     }
 
     @GameTest(batch = "claims", timeoutTicks = 400)

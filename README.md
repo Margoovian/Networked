@@ -5,7 +5,7 @@
 A NeoForge mod that makes a slow server feel normal to play on, including for actions from other mods. It does not raise
 the TPS, but players no longer have to wait for the next tick. The server keeps the final say.
 
-**Minecraft 26.1.2 · NeoForge 26.1.2.71 or later · [MIT license](LICENSE) · [Discord](https://discord.gg/34NChFBPzA)**
+**Minecraft 26.4.1 · NeoForge 26.4.1.7-beta or later · [MIT license](LICENSE) · [Discord](https://discord.gg/34NChFBPzA)**
 
 ## What it does
 
@@ -44,14 +44,14 @@ Items are picked up at once, mining is smoother, and mobs and other players keep
 | Singleplayer | Both |
 
 - **Do not combine it with Async**, which loses items. Most other performance mods work. See
-  [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) for what was tested, and with which modpack.
+  [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) for what was tested.
 - If you used Better Client Prediction, this mod's old name, delete its `bcp-*.jar` files first.
 
 ## Settings
 
 Every part can be switched off by itself, which helps to find out where a bug comes from.
 
-**Server**, in `config/networked_server-common.toml`:
+**Server**, in `config/networked_server-local.toml`:
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -85,14 +85,14 @@ cd Networked
 
 On Windows, use `.\gradlew` in PowerShell. To work in an IDE, open the folder as a Gradle project.
 
-The jars end up in `server/build/libs` and `client/build/libs`, named like `networked-server-26.1.2-0.4.1.jar`. Each already
+The jars end up in `server/build/libs` and `client/build/libs`, named like `networked-server-26.4.1-0.4.1.jar`. Each already
 contains the `common` module.
 
 ## Releasing
 
-1. Set `mod_version` in `gradle.properties` on this branch, `mc/26.1.2-neoforge`.
+1. Set `mod_version` in `gradle.properties` on this branch, `mc/26.4.1-neoforge`.
 2. Publish a [new release](https://github.com/Margoovian/Networked/releases/new) on GitHub from this branch, with a new tag like
-   `v0.4.1-26.1.2-neoforge`.
+   `v0.4.1-26.4.1-neoforge`.
 
 The [release workflow](.github/workflows/release.yml) then builds the server and client jars and attaches them to the release.
 The jars get their version from the tag.
@@ -127,7 +127,7 @@ To test together with other mods or on a dedicated server, see [docs/COMPATIBILI
 
 ### Trying it by hand
 
-There is no Gradle task for simply playing. Put both jars in the `mods` folder of a NeoForge 26.1.2 instance, set `devTools`
+There is no Gradle task for simply playing. Put both jars in the `mods` folder of a NeoForge 26.4.1 instance, set `devTools`
 to true in the server config and restart the world. Operators can then use:
 
 | Command | What it does |

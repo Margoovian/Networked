@@ -38,7 +38,7 @@ final class RaceGuest {
         if (minecraft.player != null) {
             this.joined = true;
             RaceProcess.keepChatOpen(minecraft);
-        } else if (this.joined || minecraft.screen instanceof DisconnectedScreen) {
+        } else if (this.joined || minecraft.gui.screen() instanceof DisconnectedScreen) {
             this.stopping = true;
             RaceProcess.LOGGER.info("NETWORKED_RACE guest is leaving{}", this.joined ? "" : ". FAIL: it never joined");
             RaceProcess.stop(minecraft, !this.joined);
@@ -53,6 +53,6 @@ final class RaceGuest {
         ServerAddress parsedAddress = ServerAddress.parseString(address);
         ServerData server = new ServerData("Networked race", address, ServerData.Type.OTHER);
 
-        ConnectScreen.startConnecting(minecraft.screen, minecraft, parsedAddress, server, false, null);
+        ConnectScreen.startConnecting(minecraft.gui.screen(), minecraft, parsedAddress, server, false, null);
     }
 }

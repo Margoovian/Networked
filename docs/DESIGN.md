@@ -1,6 +1,6 @@
 # Networked!: design
 
-NeoForge 26.1.2.71, Minecraft 26.1.2, Java 25, Mojang names. Two general
+NeoForge 26.4.1.7-beta, Minecraft 26.4.1, Java 25, Mojang names. Two general
 mechanisms cover every action. Mining and item pickup have their own code on top, because more can be done for them.
 
 ## The problem
@@ -45,6 +45,8 @@ Two causes make every action slow on a slow server. Each has one fix, which does
   for the end of the tick, and so does everything their sender does after them.
 - `Results` then sends what changed at once: blocks, the block acknowledgement (in that order), the open menu, and
   entities within 8 blocks. Vanilla sends these with the next tick.
+- A client answers a teleport with the place it is at. In vanilla that never comes in the same tick, but the lane can handle it
+  then. The server therefore begins to measure the player's movement at the new place, or it would send them back again.
 - One safe point spends at most 10 ms on packets, so that a client that floods the server cannot keep a tick from ending.
   Each player gets 100 instant results a second after a first 200. What goes beyond is sent with the next tick.
 - There are no safe points while a level handles its block ticks, because pistons behave differently then.
@@ -131,9 +133,9 @@ TT20 that the TPS is fine. If a future version of TT20 has no such place, `Tt20`
 3. Digs of one player never overlap: the next one starts counting when the one before it is finished. Every dig costs at
    least one tick, which also limits the queue's length.
 4. A waiting dig remembers its tool and finishes with it, so the drops, the wear and the speed always belong together. If
-   the tool left its slot, the dig is rejected. It also remembers where the player looked and whether the key of FTB
-   Ultimine was held (`Stance`), because Ultimine looks at both when the block breaks.
-5. Another mod may break the block itself and cancel the normal way, as Ultimine does. The answer therefore depends on
+   the tool left its slot, the dig is rejected. It also remembers where the player looked (`Stance`), because mods that break
+   more than one block look at that when the block breaks.
+5. Another mod may break the block itself and cancel the normal way, as mods that mine whole veins do. The answer therefore depends on
    whether the block is still there. If another mod throws an error in a waiting dig, it is logged and the server goes on.
 6. The client's `ActionLedger` keeps each unconfirmed break for at most 10 s.
 
@@ -177,7 +179,7 @@ thread. Among honest players the claim that *arrives* first wins, so a low ping 
 
 ## Smooth motion
 
-Vanilla's client moves an entity to each new place within three of its own ticks. At 5 TPS the next place comes after twelve,
+Vanilla's client moves an entity to each new place within three of its own ticks, or a few more for some entities. At 5 TPS the next place comes after twelve,
 so mobs stop and go. A freeze, such as from making new chunks, is worse: the server then does the ticks it missed all at
 once, and mobs jump. The client therefore shows mobs and other players by the server's time:
 
@@ -186,7 +188,8 @@ once, and mobs jump. The client therefore shows mobs and other players by the se
    server will catch up: at full speed for mobs, which do in the end what they did not do in the freeze, and ever slower for
    players, who turn whenever they like.
 3. `MotionPath` has the places of one entity by tick. It is shown one update behind the server (three ticks for mobs, two for
-   players), so that it can move evenly to the next place. On a healthy server this looks the same as vanilla.
+   players), so that it can move evenly to the next place. On a healthy server this looks the same as vanilla. If an entity
+   bounced on the way, the server sends the corners as well, and the path goes through them.
 4. In a freeze the next place is missing, so it is guessed. A mob walks on along the path that the server has planned for it,
    and stops at the end (`Route`). It walks at its usual speed, and turns and gathers speed as in vanilla. A mob that is after
    somebody then goes on towards its target, wherever the client shows that, once the target has moved a block away. Until
@@ -195,6 +198,7 @@ once, and mobs jump. The client therefore shows mobs and other players by the se
    server was silent about stands still, and is not guessed.
 5. When the server disagrees with the guess, the entity does not jump to its real place. The error shrinks by 25% each tick, or
    by 15% for players.
+6. The client itself pushes entities that stand in the way of a moving piston, and so moves their whole path along.
 
 The client could not find out the paths by running the AI of the mobs itself. What a mob wants depends on dice that only the
 server has, and the client does not even load the goals. So `MobPaths` sends the next 16 blocks, which of the first two is next,
@@ -224,7 +228,7 @@ made in the meantime. `MotionPath` spreads it over the time it really took, or t
 The price: at 5 TPS mobs and players are seen up to 0.6 s late instead of 0.15 to 0.6 s. For mobs this is as many blocks as on
 a healthy server, because they are slow too.
 
-This changes only what is shown, in `InterpolationHandler`, where vanilla does the same for each entity. Left as in vanilla: items,
+This changes only what is shown, in `AbstractInterpolationHandler`, where vanilla does the same for each entity. Left as in vanilla: items,
 arrows, boats, minecarts and passengers.
 
 ## Changing the protocol

@@ -150,12 +150,10 @@ public final class PlayerTicks {
 
     /** What {@code ServerLevel.tickNonPassenger} and then {@code ServerConnectionListener.tick} do. */
     private static void tick(ServerPlayer player) {
-        player.setOldPosAndRot();
-        player.tickCount++;
-
         long start = System.nanoTime();
 
         if (!EventHooks.fireEntityTickPre(player).isCanceled()) {
+            player.commonTick();
             player.tick();
             EventHooks.fireEntityTickPost(player);
         }

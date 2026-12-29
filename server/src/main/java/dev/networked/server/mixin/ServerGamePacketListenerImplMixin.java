@@ -17,6 +17,7 @@ import dev.networked.server.lane.Sight;
 import dev.networked.server.lane.TickDebt;
 import dev.networked.server.mining.DigTimer;
 import net.minecraft.core.SectionPos;
+import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerPlayer;
@@ -42,6 +43,9 @@ abstract class ServerGamePacketListenerImplMixin implements PlayerTicks.Owner {
 
     @Shadow
     private boolean clientVehicleIsFloating;
+
+    @Shadow
+    public abstract void resetPosition();
 
     @Unique
     private final HeldPackets networked$heldPackets = new HeldPackets();
@@ -109,7 +113,7 @@ abstract class ServerGamePacketListenerImplMixin implements PlayerTicks.Owner {
     }
 
     @WrapOperation(
-            method = {"handleMovePlayer", "handleMoveVehicle"},
+            method = {"handlePlayerPositionChange", "handleMoveVehicle"},
             at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerChunkCache;move(Lnet/minecraft/server/level/ServerPlayer;)V"))
     private void networked$lookOncePerTick(ServerChunkCache chunks, ServerPlayer player, Operation<Void> look) {
         long section = SectionPos.asLong(player.blockPosition());
@@ -119,8 +123,21 @@ abstract class ServerGamePacketListenerImplMixin implements PlayerTicks.Owner {
         }
     }
 
+    /**
+     * The confirmation also moves the player, and vanilla measures that way from where the player began the tick. In vanilla
+     * it never comes in the same tick as the teleport. With Networked it can, and then the player would be sent back again.
+     */
+    @Inject(
+            method = "handleAcceptTeleportPacket",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/server/network/ServerGamePacketListenerImpl;handlePlayerPositionChange(DDDFFZZ)V"))
+    private void networked$measureFromNewPlace(ServerboundAcceptTeleportationPacket packet, CallbackInfo callback) {
+        if (ServerConfig.PLAYER_LANE.get()) {
+            this.resetPosition();
+        }
+    }
+
     /** Vanilla treats more packets than this as cheating, and then allows only as much way as for a single one. */
-    @ModifyExpressionValue(method = "handleMovePlayer", at = @At(value = "CONSTANT", args = "intValue=5"))
+    @ModifyExpressionValue(method = "handlePlayerPositionChange", at = @At(value = "CONSTANT", args = "intValue=5"))
     private int networked$allowPacketsOfFreeze(int mostPackets) {
         return mostPackets + this.networked$ticksToAllowFor();
     }

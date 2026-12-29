@@ -9,6 +9,7 @@ import dev.networked.server.ServerConfig;
 import dev.networked.server.lane.Cost;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
@@ -17,7 +18,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action;
-import net.minecraft.network.protocol.game.ServerboundSwingPacket;
+import net.minecraft.network.protocol.game.ServerboundPunchPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -25,6 +26,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -115,7 +117,7 @@ final class Bots {
         var explore = Commands.argument("on", BoolArgumentType.bool()).executes(this::switchExploring);
 
         event.getDispatcher().register(Commands.literal("bots")
-                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_OWNERS))
                 .then(count)
                 .then(Commands.literal("mobs").then(each))
                 .then(Commands.literal("networked").then(networked))
@@ -308,7 +310,7 @@ final class Bots {
 
     /** Spreads the mobs over the middle 5 by 5 blocks. */
     private void fillPen(ServerLevel level, BlockPos pen, int count) {
-        List<EntityType<? extends Mob>> kinds = List.of(EntityType.COW, EntityType.SHEEP, EntityType.CHICKEN, EntityType.VILLAGER);
+        List<EntityType<? extends Mob>> kinds = List.of(EntityTypes.COW, EntityTypes.SHEEP, EntityTypes.CHICKEN, EntityTypes.VILLAGER);
 
         for (int i = 0; i < count; i++) {
             int offsetX = i % 5 - 2;
@@ -341,7 +343,7 @@ final class Bots {
 
         MockClient client = new MockClient(level, "Bot" + number, Vec3.atBottomCenterOf(home));
         client.player.getInventory().setItem(0, new ItemStack(Items.DIRT, DIRT_EACH));
-        client.player.setInvulnerable(true);
+        client.player.setPermanentlyInvulnerable(true);
         client.tickLikeARealPlayer();
 
         boolean explorer = column == 0;
@@ -425,7 +427,7 @@ final class Bots {
         double z = bot.home().getZ() + 0.5 + Math.sin(angle) * WALK_RADIUS;
 
         // Looks down, so that thrown items land at the feet and are picked up again.
-        bot.client().send(new ServerboundMovePlayerPacket.PosRot(x, bot.home().getY(), z, 0, 90, true, false));
+        bot.client().sendMove(new ServerboundMovePlayerPacket.PosRot(x, bot.home().getY(), z, 0, 90, true, false));
     }
 
     /** Builds and digs up the same block of dirt, and throws one away to pick it up again. */
@@ -440,7 +442,7 @@ final class Bots {
                 client.send(new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND, hit, tick));
             }
             case 6 -> client.send(new ServerboundPlayerActionPacket(Action.START_DESTROY_BLOCK, dirt, Direction.UP, tick));
-            case 10, 14, 18 -> client.send(new ServerboundSwingPacket(InteractionHand.MAIN_HAND));
+            case 10, 14, 18 -> client.send(ServerboundPunchPacket.INSTANCE);
             case 26 -> {
                 bot.times().askedToBreak = Clock.now();
                 client.send(new ServerboundPlayerActionPacket(Action.STOP_DESTROY_BLOCK, dirt, Direction.UP, tick));

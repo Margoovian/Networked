@@ -31,10 +31,10 @@ jobs:
       - name: Read the version from the tag
         run: |
           version="${TAG#v}"
-          version="${version%-26.1.2-neoforge}"
+          version="${version%-26.4.1-neoforge}"
 
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::The tag '$TAG' is not a version. Use a tag like v0.4.1-26.1.2-neoforge."
+            echo "::error::The tag '$TAG' is not a version. Use a tag like v0.4.1-26.4.1-neoforge."
             exit 1
           fi
 

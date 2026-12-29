@@ -166,7 +166,7 @@ final class ActionTest {
             return;
         }
 
-        if (this.minecraft.screen instanceof DisconnectedScreen && !this.finished) {
+        if (this.minecraft.gui.screen() instanceof DisconnectedScreen && !this.finished) {
             this.finished = true;
             RaceProcess.LOGGER.error("NETWORKED_ACTION FAIL: disconnected");
             RaceProcess.stop(this.minecraft, true);
@@ -177,8 +177,8 @@ final class ActionTest {
         }
 
         // Keeps the real mouse out.
-        if (this.minecraft.screen == null) {
-            this.minecraft.setScreen(new ChatScreen("", false));
+        if (this.minecraft.gui.screen() == null) {
+            this.minecraft.gui.setScreen(new ChatScreen("", false));
         }
 
         long now = RaceProcess.now();
@@ -212,7 +212,7 @@ final class ActionTest {
             return;
         }
 
-        if (this.minecraft.getOverlay() != null || this.minecraft.screen == null) {
+        if (this.minecraft.gui.overlay() != null || this.minecraft.gui.screen() == null) {
             return;
         }
 
@@ -356,7 +356,7 @@ final class ActionTest {
 
     private void addChest() {
         Runnable start = () -> this.use(EMPTY_SLOT, CHEST);
-        BooleanSupplier done = () -> this.minecraft.screen instanceof ContainerScreen;
+        BooleanSupplier done = () -> this.minecraft.gui.screen() instanceof ContainerScreen;
         Runnable after = () -> this.minecraft.player.closeContainer();
 
         this.steps.add(new Step(CHEST_OPENS, start, done, this::elapsedMillis, after));

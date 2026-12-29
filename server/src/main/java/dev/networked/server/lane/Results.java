@@ -121,6 +121,6 @@ public final class Results {
     }
 
     private static boolean hasNews(Entity entity) {
-        return entity.getEntityData().isDirty() || entity.needsSync || entity.hurtMarked || entity.isVehicle();
+        return entity.getEntityData().isDirty() || entity.needsSync || entity.syncVelocity || entity.isVehicle();
     }
 }

@@ -3,6 +3,8 @@ package dev.networked.client.motion;
 import dev.networked.client.motion.ServerPace.Span;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.world.entity.PositionPath;
+import net.minecraft.world.entity.PositionStep;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -85,9 +87,35 @@ final class MotionPath {
         return this.last().placement();
     }
 
-    /** The server sent a new place. {@code shown} is what is on screen. */
-    void add(Placement placement, Placement shown) {
+    /** The server sent a new place, and maybe how the entity got there. {@code shown} is what is on screen. */
+    void add(PositionPath way, float yaw, float pitch, Placement shown) {
+        Placement placement = new Placement(way.endPosition(), yaw, pitch);
+
+        if (way instanceof PositionPath.Stepped stepped) {
+            this.addCorners(stepped.steps(), placement, shown);
+        }
+
         this.addAt(this.tickInProgress(), placement, shown);
+    }
+
+    /** Where the entity bounced since the update before. The last step is where it is now, and is left out here. */
+    private void addCorners(List<PositionStep> steps, Placement end, Placement shown) {
+        int ticks = steps.stream().mapToInt(PositionStep::tickOffset).sum();
+        int ticksUntilCorner = 0;
+        Placement start = this.latest();
+        Placement way = end.minus(start);
+
+        for (PositionStep corner : steps.subList(0, steps.size() - 1)) {
+            ticksUntilCorner += corner.tickOffset();
+            Placement turned = start.plus(way.scale((double) ticksUntilCorner / ticks));
+            this.addAt(this.tickInProgress() - ticks + ticksUntilCorner, turned.withPosition(corner.position()), shown);
+        }
+    }
+
+    /** Moves everything, because something has pushed the entity on the screen and on the server. */
+    void shift(Vec3 way) {
+        Placement push = new Placement(way, 0, 0);
+        this.moments.replaceAll(moment -> new Moment(moment.tick(), moment.span(), moment.placement().plus(push)));
     }
 
     private void addAt(int tick, Placement placement, Placement shown) {

@@ -65,17 +65,17 @@ final class RaceProcess {
     }
 
     static boolean atTitle(Minecraft minecraft) {
-        if (minecraft.getOverlay() != null) {
+        if (minecraft.gui.overlay() != null) {
             return false;
         }
 
-        return minecraft.screen instanceof TitleScreen || minecraft.screen instanceof AccessibilityOnboardingScreen;
+        return minecraft.gui.screen() instanceof TitleScreen || minecraft.gui.screen() instanceof AccessibilityOnboardingScreen;
     }
 
     /** An open chat keeps the real mouse and keyboard out of the test, and does not pause the game. */
     static void keepChatOpen(Minecraft minecraft) {
-        if (!(minecraft.screen instanceof ChatScreen)) {
-            minecraft.setScreen(new ChatScreen("", false));
+        if (!(minecraft.gui.screen() instanceof ChatScreen)) {
+            minecraft.gui.setScreen(new ChatScreen("", false));
         }
     }
 

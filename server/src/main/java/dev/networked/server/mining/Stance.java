@@ -1,6 +1,5 @@
 package dev.networked.server.mining;
 
-import dev.networked.server.compat.Ultimine;
 import java.util.function.Supplier;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -8,9 +7,9 @@ import net.minecraft.server.level.ServerPlayer;
  * What a player was doing when they finished a block. If the server finishes it a moment later, they have often moved on,
  * but the result has to be the same. Mods that break more than one block look at all of this.
  */
-public record Stance(int slot, float yRot, float xRot, boolean ultimineKey) {
+public record Stance(int slot, float yRot, float xRot) {
     public static Stance of(ServerPlayer player) {
-        return new Stance(player.getInventory().getSelectedSlot(), player.getYRot(), player.getXRot(), Ultimine.isKeyDown(player));
+        return new Stance(player.getInventory().getSelectedSlot(), player.getYRot(), player.getXRot());
     }
 
     /** The head follows the body only in the player's next tick, but clients aim with the latest rotation. */
@@ -35,6 +34,5 @@ public record Stance(int slot, float yRot, float xRot, boolean ultimineKey) {
         player.setYRot(this.yRot);
         player.setXRot(this.xRot);
         turnHead(player);
-        Ultimine.setKeyDown(player, this.ultimineKey);
     }
 }

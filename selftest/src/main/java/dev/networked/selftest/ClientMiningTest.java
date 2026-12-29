@@ -111,8 +111,8 @@ public final class ClientMiningTest {
         }
 
         // An open screen stops the real mouse from interrupting the scripted mining. Chat does not pause the game.
-        if (!(minecraft.screen instanceof ChatScreen)) {
-            minecraft.setScreen(new ChatScreen("", false));
+        if (!(minecraft.gui.screen() instanceof ChatScreen)) {
+            minecraft.gui.setScreen(new ChatScreen("", false));
         }
 
         long now = Util.getMillis();

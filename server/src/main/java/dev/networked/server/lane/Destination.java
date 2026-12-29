@@ -52,7 +52,7 @@ final class Destination {
 
         return switch (packet) {
             case ServerboundMovePlayerPacket move -> prepare(player, move.getX(player.getX()), move.getZ(player.getZ()));
-            case ServerboundMoveVehiclePacket move -> prepare(player.getRootVehicle(), move.position().x, move.position().z);
+            case ServerboundMoveVehiclePacket move -> prepare(player.getRootVehicle(), move.movingTo().position().x, move.movingTo().position().z);
             default -> true;
         };
     }

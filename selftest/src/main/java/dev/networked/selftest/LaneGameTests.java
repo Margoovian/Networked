@@ -21,7 +21,7 @@ import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -306,7 +306,7 @@ public final class LaneGameTests {
     @GameTest(batch = "laneslow")
     public static void mobsCanBeHitAgainAfterHalfASecond(GameTestHelper helper) throws InterruptedException {
         MockClient client = playerAtLever(helper);
-        LivingEntity cow = helper.spawnWithNoFreeWill(EntityType.COW, 6, 2, 6);
+        LivingEntity cow = helper.spawnWithNoFreeWill(EntityTypes.COW, 6, 2, 6);
         DamageSource playerAttack = client.player.damageSources().playerAttack(client.player);
 
         cow.hurt(playerAttack, 1);
@@ -437,7 +437,7 @@ public final class LaneGameTests {
 
     private static void spawnChickens(GameTestHelper helper) {
         for (int i = 0; i < STRESS_CHICKENS; i++) {
-            helper.spawn(EntityType.CHICKEN, 1 + i % 6, 3, 2 + i % 4);
+            helper.spawn(EntityTypes.CHICKEN, 1 + i % 6, 3, 2 + i % 4);
         }
     }
 

@@ -20,7 +20,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.TriState;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -229,7 +229,7 @@ final class RaceHost {
         LagSimulator.setPing(this.guest, scenario.guestPing());
 
         ServerLevel level = server.overworld();
-        level.getEntities(EntityType.ITEM, Entity::isAlive).forEach(Entity::discard);
+        level.getEntities(EntityTypes.ITEM, Entity::isAlive).forEach(Entity::discard);
 
         // The item lands at x = 0.5. RaceView makes the lone guest step 1.5 blocks towards it.
         this.place(this.host, scenario.contested() ? -0.6 : -10);
@@ -318,7 +318,7 @@ final class RaceHost {
         int owned = RaceView.count(this.host.getInventory()) + RaceView.count(this.guest.getInventory());
         int lying = 0;
 
-        for (ItemEntity entity : level.getEntities(EntityType.ITEM, Entity::isAlive)) {
+        for (ItemEntity entity : level.getEntities(EntityTypes.ITEM, Entity::isAlive)) {
             lying += entity.getItem().getCount();
         }
 

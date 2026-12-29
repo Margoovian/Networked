@@ -13,6 +13,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -24,6 +25,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(LivingEntity.class)
 abstract class LivingEntityMixin extends Entity {
+    @Shadow
+    public int damageCooldownTime;
+
     @Unique
     private int networked$protectedUntil;
 
@@ -51,16 +55,16 @@ abstract class LivingEntityMixin extends Entity {
         if (this.networked$protected && source.getEntity() instanceof ServerPlayer && PlayerTime.isOn()) {
             int now = ServerClocks.ticksAt(System.nanoTime());
             int ticksLeft = Math.max(this.networked$protectedUntil - now, 0);
-            this.invulnerableTime = Math.min(this.invulnerableTime, ticksLeft);
+            this.damageCooldownTime = Math.min(this.damageCooldownTime, ticksLeft);
         }
     }
 
     @Inject(
             method = "hurtServer",
-            at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/LivingEntity;invulnerableTime:I", opcode = Opcodes.PUTFIELD, shift = At.Shift.AFTER))
+            at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/LivingEntity;damageCooldownTime:I", opcode = Opcodes.PUTFIELD, shift = At.Shift.AFTER))
     private void networked$startProtection(ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> callback) {
         int now = ServerClocks.ticksAt(System.nanoTime());
         this.networked$protected = true;
-        this.networked$protectedUntil = now + this.invulnerableTime;
+        this.networked$protectedUntil = now + this.damageCooldownTime;
     }
 }

@@ -188,7 +188,7 @@ final class Route {
             return end.distanceTo(position);
         }
 
-        double part = Mth.clamp(position.subtract(start).dot(line) / lengthSquared, 0, 1);
+        double part = Math.clamp(position.subtract(start).dot(line) / lengthSquared, 0, 1);
         return start.add(line.scale(part)).distanceTo(position);
     }
 

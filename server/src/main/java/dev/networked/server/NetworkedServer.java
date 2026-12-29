@@ -21,7 +21,7 @@ public final class NetworkedServer {
     public static final String MOD_ID = "networked_server";
 
     public NetworkedServer(ModContainer container) {
-        container.registerConfig(ModConfig.Type.COMMON, ServerConfig.SPEC);
+        container.registerConfig(ModConfig.Type.LOCAL, ServerConfig.SPEC);
 
         NetworkedCommon.setServerHooks(ItemClaims::onClaimItem);
 
