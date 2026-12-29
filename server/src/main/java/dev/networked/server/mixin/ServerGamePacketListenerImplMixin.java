@@ -2,8 +2,10 @@ package dev.networked.server.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.networked.server.RateLimiter;
 import dev.networked.server.ServerConfig;
 import dev.networked.server.clock.Timestamped;
+import dev.networked.server.lane.PlayerLane;
 import dev.networked.server.lane.PlayerTicks;
 import dev.networked.server.lane.Sight;
 import dev.networked.server.lane.TickDebt;
@@ -30,11 +32,19 @@ abstract class ServerGamePacketListenerImplMixin implements PlayerTicks.Owner {
     private final TickDebt networked$debt = new TickDebt();
 
     @Unique
+    private final RateLimiter networked$resultsLimiter = new RateLimiter(PlayerLane.RESULTS_AT_ONCE, PlayerLane.RESULTS_PER_SECOND, System.nanoTime());
+
+    @Unique
     private final Sight networked$sight = new Sight();
 
     @Override
     public TickDebt networked$debt() {
         return this.networked$debt;
+    }
+
+    @Override
+    public RateLimiter networked$resultsLimiter() {
+        return this.networked$resultsLimiter;
     }
 
     @Inject(method = "tick", at = @At("HEAD"))

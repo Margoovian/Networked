@@ -266,10 +266,7 @@ abstract class ServerPlayerGameModeMixin implements DigTimer {
             return state.isAir() ? Verdict.ACCEPTED : Verdict.REJECTED;
         }
 
-        // An empty hand may have picked something up since, which is no reason to undo the work.
-        boolean minedWithTool = !dig.tool().isEmpty();
-
-        if (minedWithTool && this.player.getMainHandItem() != dig.tool()) {
+        if (dig.isToolGone(this.player.getMainHandItem())) {
             this.networked$queue.dropCurrent();
             return Verdict.REJECTED;
         }

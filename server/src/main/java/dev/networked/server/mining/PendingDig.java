@@ -15,6 +15,7 @@ public final class PendingDig {
     private final int actionId;
     private final Stance stance;
     private final ItemStack tool;
+    private final boolean toolCanBreak;
 
     private float progressPerTick;
 
@@ -26,6 +27,7 @@ public final class PendingDig {
         this.actionId = actionId;
         this.stance = stance;
         this.tool = tool;
+        this.toolCanBreak = tool.isDamageableItem();
         this.progressPerTick = progressPerTick;
     }
 
@@ -41,8 +43,15 @@ public final class PendingDig {
         return this.stance;
     }
 
-    public ItemStack tool() {
-        return this.tool;
+    /** Whether the player can no longer finish the block with what they mined it with. */
+    public boolean isToolGone(ItemStack heldItem) {
+        // An empty hand may have picked something up since, which is no reason to undo the work. A tool that broke on an
+        // earlier block leaves an empty stack behind too, but must not lend its speed to this one.
+        if (this.tool.isEmpty()) {
+            return this.toolCanBreak;
+        }
+
+        return heldItem != this.tool;
     }
 
     public int actionId() {

@@ -2,9 +2,13 @@ package dev.networked.selftest;
 
 import dev.networked.server.ServerConfig;
 import dev.networked.server.lane.PlayerLane;
+import dev.networked.server.lane.PlayerTicks;
+import dev.networked.server.lane.Results;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -30,6 +34,10 @@ import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.util.ObfuscationReflectionHelper;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -38,6 +46,18 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class LaneGameTests {
     private static final BlockPos LEVER = new BlockPos(4, 2, 4);
+
+    private static final int SLOW_ACTIONS = 40;
+    private static final int SLOW_ACTION_MILLIS = 5;
+    private static final int LONGEST_SAFE_POINT_MILLIS = 100;
+
+    private static final int FLOOD_ACTIONS = 2 * PlayerLane.RESULTS_AT_ONCE;
+
+    private static final int FAILURE_CHANCES = 3;
+
+    private static final int FAIRNESS_ROUNDS = 40;
+    private static final int MILLIS_BETWEEN_ROUNDS = 60;
+    private static final int SLOW_TICK_MILLIS = 15;
 
     private static final int STRESS_PLAYERS = 4;
     private static final int STRESS_DIRT_PER_PLAYER = 64;
@@ -125,6 +145,168 @@ public final class LaneGameTests {
                 .thenSucceed();
     }
 
+    /** A client that sends more than the server can handle must not keep the tick from ending. */
+    @GameTest(template = "empty", batch = "laneflood")
+    public static void floodDoesNotHoldUpTheTick(GameTestHelper helper) {
+        MockClient client = playerAtLever(helper);
+        int[] handled = new int[1];
+
+        Consumer<PlayerInteractEvent.RightClickBlock> slowAction = event -> {
+            if (event.getEntity() == client.player) {
+                handled[0]++;
+                sleep(SLOW_ACTION_MILLIS);
+            }
+        };
+
+        helper.startSequence()
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    NeoForge.EVENT_BUS.addListener(slowAction);
+                    sendLeverUses(helper, client, SLOW_ACTIONS);
+
+                    long start = System.nanoTime();
+                    reachSafePoint(helper);
+                    long millis = (System.nanoTime() - start) / 1_000_000L;
+
+                    helper.assertTrue(handled[0] > 0, "Nothing was handled");
+                    helper.assertTrue(millis < LONGEST_SAFE_POINT_MILLIS, "The world waited " + millis + " ms for " + handled[0] + " actions");
+                })
+                .thenWaitUntil(() -> helper.assertTrue(handled[0] == SLOW_ACTIONS, "Only " + handled[0] + " actions were handled"))
+                .thenExecute(() -> {
+                    NeoForge.EVENT_BUS.unregister(slowAction);
+                    client.leave();
+                })
+                .thenSucceed();
+    }
+
+    /** Sending results costs more than most packets, so nobody gets them at once without limit. */
+    @GameTest(template = "empty", batch = "laneresults")
+    public static void instantResultsAreLimited(GameTestHelper helper) {
+        MockClient client = playerAtLever(helper);
+        int[] handled = new int[1];
+
+        Consumer<PlayerInteractEvent.RightClickBlock> counter = event -> {
+            if (event.getEntity() == client.player) {
+                handled[0]++;
+            }
+        };
+
+        helper.startSequence()
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    NeoForge.EVENT_BUS.addListener(counter);
+                    client.received.clear();
+                    long start = System.nanoTime();
+                    sendLeverUses(helper, client, FLOOD_ACTIONS);
+
+                    // Each safe point stops after a while, so one may not be enough.
+                    for (int i = 0; i < FLOOD_ACTIONS && handled[0] < FLOOD_ACTIONS; i++) {
+                        reachSafePoint(helper);
+                    }
+
+                    double seconds = (System.nanoTime() - start) / 1e9;
+                    double most = PlayerLane.RESULTS_AT_ONCE + PlayerLane.RESULTS_PER_SECOND * seconds + 1;
+                    long results = client.received.stream().filter(ClientboundBlockChangedAckPacket.class::isInstance).count();
+
+                    NeoForge.EVENT_BUS.unregister(counter);
+                    client.leave();
+
+                    helper.assertTrue(handled[0] == FLOOD_ACTIONS, "Only " + handled[0] + " actions were handled");
+                    helper.assertTrue(results >= PlayerLane.RESULTS_AT_ONCE && results <= most, results + " results were sent at once");
+                })
+                .thenSucceed();
+    }
+
+    /** Vanilla disconnects a player whose tick fails. The extra ticks must not stop the server instead. */
+    @GameTest(template = "empty", batch = "lanefailure")
+    public static void failingExtraTickOnlyKicksThatPlayer(GameTestHelper helper) {
+        MockClient client = playerAtLever(helper);
+        client.letServerTick();
+        int[] failures = new int[1];
+
+        Consumer<PlayerTickEvent.Pre> failure = event -> {
+            if (event.getEntity() == client.player && PlayerTicks.isExtra()) {
+                failures[0]++;
+                helper.setBlock(LEVER.above(2), Blocks.GOLD_BLOCK);
+                throw new IllegalStateException("Thrown on purpose by a test");
+            }
+        };
+
+        helper.startSequence()
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    NeoForge.EVENT_BUS.addListener(failure);
+
+                    try {
+                        // Each time long enough for the player to be owed several ticks, and for the budget to allow one.
+                        for (int i = 0; i < FAILURE_CHANCES; i++) {
+                            sleep(300);
+                            reachSafePoint(helper);
+                        }
+                    } finally {
+                        NeoForge.EVENT_BUS.unregister(failure);
+                    }
+
+                    Map<?, ?> changedChunks = ObfuscationReflectionHelper.getPrivateValue(Results.class, null, "CHANGED_CHUNKS");
+                    helper.assertTrue(failures[0] == 1, "The player's tick failed " + failures[0] + " times instead of once");
+                    helper.assertTrue(client.wasKicked(), "The player was not disconnected");
+                    helper.assertTrue(changedChunks.isEmpty(), "The failed tick left chunks in memory");
+                    client.finishKick();
+                })
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    boolean isListed = client.player.server.getPlayerList().getPlayers().contains(client.player);
+                    client.leave();
+                    helper.assertTrue(!isListed, "The player is still in the world");
+                })
+                .thenSucceed();
+    }
+
+    /** When there is too little time for everyone's extra ticks, the players have to share it. */
+    @GameTest(template = "empty", batch = "lanefairness")
+    public static void extraTicksAreShared(GameTestHelper helper) {
+        MockClient one = playerAtLever(helper);
+        MockClient other = new MockClient(helper.getLevel(), "other", helper.absoluteVec(new Vec3(5.5, 2, 2.5)));
+        one.letServerTick();
+        other.letServerTick();
+        int[] ticks = new int[2];
+
+        Consumer<PlayerTickEvent.Pre> slowTick = event -> {
+            if (PlayerTicks.isExtra()) {
+                ticks[event.getEntity() == one.player ? 0 : 1]++;
+                sleep(SLOW_TICK_MILLIS);
+            }
+        };
+
+        helper.startSequence()
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    NeoForge.EVENT_BUS.addListener(slowTick);
+
+                    try {
+                        for (int round = 0; round < FAIRNESS_ROUNDS; round++) {
+                            if (round == FAIRNESS_ROUNDS / 2) {
+                                // At first there is enough for both, until the budget knows how slow these ticks are.
+                                ticks[0] = 0;
+                                ticks[1] = 0;
+                            }
+
+                            sleep(MILLIS_BETWEEN_ROUNDS);
+                            reachSafePoint(helper);
+                        }
+                    } finally {
+                        NeoForge.EVENT_BUS.unregister(slowTick);
+                        one.leave();
+                        other.leave();
+                    }
+
+                    int fewest = Math.min(ticks[0], ticks[1]);
+                    int most = Math.max(ticks[0], ticks[1]);
+                    helper.assertTrue(most > 0 && fewest * 2 >= most, "One got " + ticks[0] + " extra ticks and the other " + ticks[1]);
+                })
+                .thenSucceed();
+    }
+
     /** No tick passes for the cow in this test, as in one very slow tick. */
     @GameTest(template = "empty", batch = "laneslow")
     public static void mobsCanBeHitAgainAfterHalfASecond(GameTestHelper helper) throws InterruptedException {
@@ -205,6 +387,22 @@ public final class LaneGameTests {
         BlockPos absolute = helper.absolutePos(position);
         BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(absolute), Direction.UP, absolute, false);
         return new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND, hit, sequence);
+    }
+
+    private static void sendLeverUses(GameTestHelper helper, MockClient client, int count) {
+        for (int sequence = 1; sequence <= count; sequence++) {
+            client.send(useBlock(helper, LEVER, sequence));
+        }
+
+        client.awaitNetwork();
+    }
+
+    private static void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     private static boolean isLeverOn(GameTestHelper helper) {

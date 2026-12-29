@@ -40,7 +40,7 @@ public final class ShipUltimineTests {
                 .thenIdle(20)
                 .thenExecute(() -> {
                     PlayerLane.useEverySafePoint(true);
-                    digEarlyAndLetGoOfTheKey(helper, miner, target);
+                    digEarlyAndLetGoOfTheKey(miner, target);
                     UltimineTests.sleep(REMAINING_MILLIS);
                 })
                 .thenIdle(3)
@@ -77,17 +77,15 @@ public final class ShipUltimineTests {
         return miner;
     }
 
-    private static void digEarlyAndLetGoOfTheKey(GameTestHelper helper, MockClient miner, BlockPos target) {
+    private static void digEarlyAndLetGoOfTheKey(MockClient miner, BlockPos target) {
         miner.send(UltimineTests.keyPacket(true));
         miner.send(new ServerboundPlayerActionPacket(Action.START_DESTROY_BLOCK, target, Direction.NORTH, 1));
-        miner.awaitNetwork();
-        PlayerLane.safePoint(helper.getLevel());
+        miner.handleDuringThisTick();
 
         UltimineTests.sleep(EARLY_MILLIS);
 
         miner.send(new ServerboundPlayerActionPacket(Action.STOP_DESTROY_BLOCK, target, Direction.NORTH, 2));
         miner.send(UltimineTests.keyPacket(false));
-        miner.awaitNetwork();
-        PlayerLane.safePoint(helper.getLevel());
+        miner.handleDuringThisTick();
     }
 }

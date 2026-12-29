@@ -176,6 +176,11 @@ final class Overlay<I> {
 
     /** The slot {@code Inventory.add} would use next, or {@link #NO_SLOT}. */
     private int slotFor(I item) {
+        // The game does not check the stack size that a server gives an item. Without room anywhere, adding would never end.
+        if (this.slots.limit(item) <= 0) {
+            return NO_SLOT;
+        }
+
         if (this.slots.stackable(item)) {
             int startedSlot = this.startedSlotFor(item);
 

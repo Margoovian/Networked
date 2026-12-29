@@ -2,6 +2,7 @@ package dev.networked.client.claims;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -42,6 +43,16 @@ class OverlayTest {
         this.slots.set(5, 'a', 6);
         assertTrue(this.overlay.fits('a'));
         assertEquals(2, this.overlay.add(1, 'a', 3));
+    }
+
+    /** Only a broken or hostile server sends such an item. It used to freeze the game. */
+    @Test
+    void itemWithoutAStackSizeFitsNowhere() {
+        assertFalse(this.overlay.fits('0'));
+
+        int added = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> this.overlay.add(1, '0', 3));
+        assertEquals(0, added);
+        assertEquals("", this.slots.toString());
     }
 
     @Test

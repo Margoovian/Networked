@@ -81,11 +81,10 @@ public final class UltimineTests {
 
         /** Handles everything sent so far in the middle of the current tick. */
         void handle() {
-            this.client.awaitNetwork();
             PlayerLane.useEverySafePoint(true);
 
             try {
-                PlayerLane.safePoint(this.helper.getLevel());
+                this.client.handleDuringThisTick();
             } finally {
                 PlayerLane.useEverySafePoint(false);
             }

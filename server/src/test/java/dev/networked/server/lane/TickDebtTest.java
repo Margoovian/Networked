@@ -71,6 +71,24 @@ class TickDebtTest {
     }
 
     @Test
+    void pausedGameOwesNothing() {
+        this.debt.onVanillaTick(0, TICK);
+        this.debt.skipTo(60_000 * MILLISECOND);
+
+        assertEquals(0, this.payWhatIsDue(60_050 * MILLISECOND));
+        assertEquals(4, this.payWhatIsDue(61_000 * MILLISECOND));
+    }
+
+    @Test
+    void nothingIsDueOnceStopped() {
+        this.debt.onVanillaTick(0, TICK);
+        this.debt.stop();
+        this.debt.onVanillaTick(1_000 * MILLISECOND, TICK);
+
+        assertFalse(this.debt.isDue(2_000 * MILLISECOND, TICK));
+    }
+
+    @Test
     void playersVanillaNeverTickedAreLeftAlone() {
         assertFalse(this.debt.isDue(60_000 * MILLISECOND, TICK));
     }
