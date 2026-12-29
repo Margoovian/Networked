@@ -61,7 +61,7 @@ Not tested: Carry On, item magnets, and playing on ships or with Ultimine by han
 
 ## Testing on a dedicated server
 
-1. Put the server jar and `selftest/build/libs/networked-selftest-<version>.jar` on a **test** server and start it with
+1. Put the server jar and `selftest/build/libs/networked-selftest-<minecraft version>-<version>.jar` on a **test** server and start it with
    `-Dnetworked.selftest=dedicated`.
 2. Use these commands (operators only):
 
