@@ -40,7 +40,9 @@ public final class PlayerTicks {
 
     private static final TickBudget BUDGET = new TickBudget(System.nanoTime());
     private static boolean extra;
-    private static int turn;
+
+    /** Who is first when there is time again. Or the last ones would never get anything when the time runs out. */
+    private static int nextPlayer;
 
     private PlayerTicks() {}
 
@@ -72,7 +74,7 @@ public final class PlayerTicks {
         }
 
         List<ServerPlayer> players = List.copyOf(server.getPlayerList().getPlayers());
-        int first = nextFirstIndex(players.size());
+        int first = nextPlayer;
 
         catchUpPlayers(server, players, first, now, true);
         catchUpPlayers(server, players, first, now, false);
@@ -83,7 +85,8 @@ public final class PlayerTicks {
         long kept = active ? 0 : KEPT_FOR_ACTIVE_NANOS;
 
         for (int i = 0; i < players.size() && BUDGET.left() > kept; i++) {
-            ServerPlayer player = players.get((first + i) % players.size());
+            int index = (first + i) % players.size();
+            ServerPlayer player = players.get(index);
             TickDebt debt = ((Owner) player.connection).networked$debt();
 
             if (debt.isActive(now) != active) {
@@ -92,20 +95,9 @@ public final class PlayerTicks {
 
             while (BUDGET.left() > kept && debt.isDue(now, nanosPerTick(server)) && canTick(player)) {
                 makeUpTick(player, debt);
+                nextPlayer = index + 1;
             }
         }
-    }
-
-    /** Starts with another player each time, or the last ones would never get anything when the time runs out. */
-    private static int nextFirstIndex(int playerCount) {
-        if (playerCount == 0) {
-            return 0;
-        }
-
-        int first = Math.floorMod(turn, playerCount);
-        turn++;
-
-        return first;
     }
 
     private static void makeUpTick(ServerPlayer player, TickDebt debt) {
