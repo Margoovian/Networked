@@ -3,3 +3,8 @@ dependencies {
     jarJar project(':common')
     sable.each { compileOnly(it) { transitive = false } }
 }
+
+// The game looks for the icon in each mod's own jar.
+processResources {
+    from project(':common').file('src/main/resources/networked_icon.png')
+}

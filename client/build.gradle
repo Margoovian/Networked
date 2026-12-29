@@ -2,3 +2,8 @@ dependencies {
     implementation project(':common')
     jarJar project(':common')
 }
+
+// The game looks for the icon in each mod's own jar.
+processResources {
+    from project(':common').file('src/main/resources/networked_icon.png')
+}

@@ -6,6 +6,7 @@ license="All Rights Reserved"
 modId="networked_common"
 version="${mod_version}"
 displayName="Networked! (protocol)"
+logoFile="networked_icon.png"
 description='''
 Shared by the Networked! server and client mods.
 '''

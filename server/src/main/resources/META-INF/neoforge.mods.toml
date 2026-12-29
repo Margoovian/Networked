@@ -6,6 +6,7 @@ license="All Rights Reserved"
 modId="networked_server"
 version="${mod_version}"
 displayName="Networked! (server)"
+logoFile="networked_icon.png"
 description='''
 Stops a slow server from slowing players down. Works for players without the client mod too.
 '''

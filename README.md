@@ -1,3 +1,5 @@
+![Networked! For servers with way too many cows](branding/banners/banner-farm.jpg)
+
 # Networked! (prototype)
 
 Makes everything a player does feel instant on a slow server, including things from other mods. The server keeps the
