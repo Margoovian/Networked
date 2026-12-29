@@ -2,28 +2,51 @@
 
 # Networked! (prototype)
 
-Makes everything a player does feel instant on a slow server, including things from other mods. The server keeps the
-final say.
-NeoForge 21.1.268 or later, Minecraft 1.21.1, Java 21.
+A NeoForge mod that makes everything a player does feel instant on a slow server, including things from other mods. The
+server keeps the final say.
 
-## Install
+On a server at 5 TPS, vanilla makes players wait for the next tick to open a chest, break a block or pick up an item.
+Networked handles those actions during the tick, and times players by the clock instead of by ticks.
 
-| Where | Jar |
+| Jar | Goes on | What it does |
+|---|---|---|
+| `networked-server` | The server | Most of the work, for every player, with or without the client jar |
+| `networked-client` | Each player, optional | Instant item pickup and smoother mining. Does nothing without the server jar |
+
+Singleplayer needs both. Requires Minecraft 1.21.1 and NeoForge 21.1.268 or later. If you used Better Client Prediction, this
+mod's old name, delete its `bcp-*.jar` files first.
+
+It works with most performance mods, but **do not combine it with Async**, which loses items. See
+[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) for the mods and the modpack it was tested with.
+
+## Getting started
+
+You need Git and a Java 21 JDK. Gradle downloads the rest, including Minecraft and NeoForge.
+
+```sh
+git clone https://github.com/Margoovian/Networked.git
+cd Networked
+./gradlew build
+```
+
+On Windows, use `.\gradlew` in PowerShell. To work in an IDE, open the folder as a Gradle project.
+
+The jars end up in `server/build/libs` and `client/build/libs`. Each already contains the `common` module.
+
+## Project layout
+
+| Folder | What is in it |
 |---|---|
-| Server | `server/build/libs/networked-server-0.3.1.jar` |
-| Each player | `client/build/libs/networked-client-0.3.1.jar` |
-| Singleplayer | both |
+| `common` | The network messages that the server and client share |
+| `server` | Handling actions during a tick, player timers, mining, item claims, fixes for other mods, lag simulator |
+| `client` | Showing results early, and undoing them if the server disagrees |
+| `selftest` | Tests that need a running game. A separate mod that is never released |
+| `docs` | [How it works and why](docs/DESIGN.md), and [compatibility tests](docs/COMPATIBILITY.md) |
+| `branding` | Logo, icons, banners and their source files |
 
-The server jar does most of the work, for every player. The client jar adds instant item pickup and smoother mining.
-Players without the client jar can still join. Without the server jar, the client jar does nothing.
+Versions of the mod, Minecraft, NeoForge and mappings are in `gradle.properties`.
 
-### Coming from Better Client Prediction
-
-That was this mod's name until 0.3.1. **Delete the old `bcp-*.jar` files**, because the game sees them as different mods and
-would run both. Update the server and the players together: with an old client jar, a player loses instant pickup and smoother mining.
-Settings start fresh in `config/networked_server-common.toml` and `config/networked_client-client.toml`, and `/bcp` is now `/networked`.
-
-## Build and test
+## Testing
 
 | Command | What it does | Takes about |
 |---|---|---|
@@ -36,72 +59,56 @@ Settings start fresh in `config/networked_server-common.toml` and `config/networ
 The last three open game windows that take over the mouse, close them by themselves, and fail if Networked is not clearly faster than vanilla.
 Look for `NETWORKED_TEST SUMMARY`, `NETWORKED_ACTION SUMMARY` and `NETWORKED_RACE SUMMARY` in the output.
 
-## Other performance mods
+To test together with other mods or on a dedicated server, see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
-Tested on 2026-12-26, on Minecraft 1.21.1. "Works" means that all game tests and the action test pass.
+### Trying it by hand
 
-| Mod | Result |
+There is no Gradle task for simply playing. Put both jars in the `mods` folder of a NeoForge 1.21.1 instance, set `devTools`
+to true in the server config and restart the world. Operators can then use:
+
+| Command | What it does |
 |---|---|
-| Lithium 0.15.4, ModernFix 5.29.1, FerriteCore 7.0.3, ServerCore 1.5.19, Krypton FNP 0.2.28.1, ScalableLux 0.1.0.1, AI Improvements 0.5.3, Alternate Current 1.9.0, Let Me Despawn 1.26.11.1, Noisium 2.3.0 | Works, all together |
-| Sodium 0.8.15, Entity Culling 1.12.3, ImmediatelyFast 1.6.15, BadOptimizations 3.0.1 | Works, together with the above |
-| C2ME 0.4.0-alpha.0.124 | Works |
-| TT20 0.9.4 | Works. Networked keeps the time of players, and TT20 speeds up the rest of the world |
-| Async 0.2.0-alpha | **Do not combine.** Items get lost, also with all of Networked's settings off |
+| `/networked ticklag 200` | Simulates 5 TPS caused by too many mobs. Needs entities around: 40 or more for 200 ms |
+| `/networked ticklag 200 frozen` | Simulates a server that freezes in one piece |
+| `/networked ping 100 [players]` | Adds 100 ms of ping, for everybody or for some players |
+| `/networked status` | Shows how much of the server's time Networked uses. Works without `devTools` |
 
-To test other mods, put their jars in `run/compat/<any name>/mods` (or `client-mods` if they only work in a client) and run
-`./gradlew :selftest:runCompatGameTest_<name> :selftest:runCompatActions_<name>`.
+Use 0 to switch the lag or the ping off again.
 
-## Moving ships and FTB Ultimine
+## Settings
 
-Tested on 2026-12-26 with Networked 0.3.1 and simulated players, on a server without a window. Not tested: a real client on a
-ship, how ships look on screen, and a ship flown with its own propellers or balloons (the test ship is pushed by the test).
+Every part can be switched off by itself, which helps to find out where a bug comes from.
 
-| Mod | What the tests check |
-|---|---|
-| Sable 2.0.6 (the physics under Create Aeronautics) | Standing, walking, digging, placing and picking up items on a ship that moves or turns, while the server is slow |
-| Create Aeronautics, Create (in the modpack below) | Building a ship with the Physics Assembler, and sitting in a seat on a turning ship |
-| FTB Ultimine 2101.1.16 | Breaking a whole vein when the player lets go of the key, turns or starts the next block before the server is done |
-
-`./gradlew :selftest:runCompatGameTest_ships` runs them with Sable, FTB Ultimine, FTB Library and Architectury in
-`run/compat/ships/mods`. **Do not use Networked 0.3.0 with these mods**: players slid off moving ships, and Ultimine sometimes broke one
-block instead of the vein.
-
-## Tested on modpack with 300+ mods
-
-Tested on 2026-12-26 on a dedicated server with 361 mods of the pack, held to 4 processor threads (2 cores) and 6 GB, with
-12 simulated players who dig, build and explore, and farm animals and villagers. With Networked 0.3.1 all 86 game tests pass in it,
-ships and Ultimine included. A real client with the whole pack passed the action test over a real connection with 0.3.0. The
-times below are from 0.3.0 too.
-
-| Typical, at 3 to 6 TPS | Networked off | Networked on |
+| Setting | Default | What it does |
 |---|---|---|
-| Chest opens | 73 ms | 23 ms |
-| Lever flips | 55 ms | 9 ms |
-| 3 dirt mined (2.9 s without lag) | 6.9 s, blocks came back | 3.1 s, none came back |
-| Golden apple eaten (1.6 s without lag) | 5.3 s | 2.2 s |
-| Time per server tick, less is better | 265 ± 40 ms | 245 ± 29 ms |
-| Fast players put back by the server, in 14 s | about 90 times | never |
+| `playerLane` | true | Handles actions during a slow tick instead of after it |
+| `realTimePlayers` | true | Keeps eating, bows, cooldowns and effects at normal speed |
+| `realTimeMining` | true | Times mining by the clock |
+| `fastItemClaims` | true | Decides who gets a dropped item as soon as the request arrives |
+| `cheapMovement` | true | Makes movement packets cheaper for the server |
+| `devTools` | false | Adds the lag and ping commands. Keep it off on real servers |
+| `predictPickups` | true | Shows items as picked up before the server confirms it |
 
-Freezes of a second or more still happened, with and without Networked. Actions wait for those.
+The last one is in `config/networked_client-client.toml`, the others are in `config/networked_server-common.toml`.
 
-**Distant Horizons** matters more than anything else here. With the pack's own settings it makes far terrain on the server
-with 8 threads as soon as somebody joins. On 4 threads that left about 1 TPS, and chests took 2 to 3 s without Networked. In the
-server's `config/DistantHorizons.toml`, `numberOfThreads = 1` and `threadRunTimeRatio = "0.25"` brought it back to 4 to 5 TPS.
+## Contributing
 
-Not tested: Carry On, item magnets, and playing on ships or with Ultimine by hand.
+Pull requests are welcome. By opening one you agree to the [contribution terms](CONTRIBUTING.md). Read
+[docs/DESIGN.md](docs/DESIGN.md) first, and keep to these rules:
 
-`/networked status` (for operators) shows how much of the server's time Networked uses.
+- The server has the final say. Clients only show results early, and every prediction can be undone.
+- Players without the client jar must still be able to join.
+- Never raise `PROTOCOL_VERSION`. Add a new message instead
+  ([why](docs/DESIGN.md#changing-the-protocol)).
+- Do not use the same Java package in two modules, or NeoForge crashes.
+- Run `./gradlew build` and `:selftest:runGameTestServer` before you open a pull request, and the client test for what you changed.
 
-To repeat it, put the selftest jar on a test server, start that with `-Dnetworked.selftest=dedicated`, and use `/bots 12`,
-`/bots mobs 60`, `/bots networked false`, `/bots report` and `/networkedtests`.
+## License
 
-## Try it yourself
+[FSL-1.1-MIT](LICENSE), the Functional Source License. In short:
 
-Set `devTools` to true in the server config and restart the world. `/networked ticklag 200` then simulates 5 TPS caused by too
-many mobs, `/networked ticklag 200 frozen` a server that freezes in one piece, and `/networked ping 100` adds ping.
-Lag can only be spread if there are entities around: 40 or more for 200 ms.
+- You may use, change and share the mod, also on servers that make money.
+- You may not offer it, or something that does much the same, to others as part of a commercial product or service.
+- Two years after a version is made available, that version is also available under the MIT license.
 
-Every part can be switched off in the server config: `playerLane`, `realTimePlayers`, `realTimeMining`, `fastItemClaims`,
-`cheapMovement`.
-
-See [docs/DESIGN.md](docs/DESIGN.md) for how it works.
+This makes the project source-available, not open source. The [license text](LICENSE) is what counts.

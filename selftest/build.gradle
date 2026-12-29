@@ -11,7 +11,7 @@ dependencies {
 }
 
 // Each folder run/compat/<set>/ gets its own two runs, with the jars in its mods folder. Mods that only work in a client
-// go into client-mods. See the README.
+// go into client-mods. See docs/COMPATIBILITY.md.
 def compatSets = (rootProject.file('run/compat').listFiles() ?: []).findAll { new File(it, 'mods').directory }
 
 def raceDir = layout.buildDirectory.dir('race').get().asFile

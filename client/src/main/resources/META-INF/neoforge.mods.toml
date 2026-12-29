@@ -1,6 +1,6 @@
 modLoader="javafml"
 loaderVersion="[1,)"
-license="All Rights Reserved"
+license="FSL-1.1-MIT"
 
 [[mods]]
 modId="networked_client"
