@@ -112,3 +112,7 @@ Pull requests are welcome. By opening one you agree to the [contribution terms](
 - Two years after a version is made available, that version is also available under the MIT license.
 
 This makes the project source-available, not open source. The [license text](LICENSE) is what counts.
+
+## Made with AI
+
+AI was used to make this mod, including the code, the art and this page. The source is all on GitHub if you want to check it yourself.
