@@ -2,6 +2,7 @@ package dev.networked.server.lane;
 
 import dev.networked.server.ServerConfig;
 import java.util.Optional;
+import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -33,6 +34,7 @@ public final class Arrival {
             return true;
         }
 
+        requestView(player);
         long now = System.nanoTime();
 
         if (this.waitingSince == 0) {
@@ -40,6 +42,15 @@ public final class Arrival {
         }
 
         return now - this.waitingSince > LONGEST_WAIT_NANOS;
+    }
+
+    /** Vanilla only does this when it handles the player's next movement, which is held until the nearest chunks are there. */
+    private static void requestView(ServerPlayer player) {
+        boolean isKnown = player.getLastSectionPos().equals(SectionPos.of(player));
+
+        if (!isKnown) {
+            player.serverLevel().getChunkSource().move(player);
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)

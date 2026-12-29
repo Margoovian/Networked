@@ -96,6 +96,7 @@ when a portal needed a new exit.
 - A teleported player is at the destination at once, so that commands and other mods see the right place. NeoForge waits for
   the chunk there, vanilla does not, and `EntityMixin` skips that wait for players.
 - `Arrival` skips the player's ticks until the chunks around them are ready, for at most 10 s. `HeldPackets` holds what they do.
+  It also asks for the whole view at once, which vanilla only does when it handles the next movement.
 - `PortalExit` loads the other side while the player still stands in the portal, because vanilla has to look at blocks there
   before it knows where the player comes out. Other mods' portals work as before.
 - The dragon fight asks whether its chunks are loaded, but vanilla waited for them. `EndDragonFightMixin` only looks.
