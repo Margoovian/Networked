@@ -47,6 +47,7 @@ subprojects {
         var properties = [mod_version: mod_version, neo_version: neo_version, minecraft_version_range: minecraft_version_range]
         inputs.properties properties
         filesMatching('META-INF/neoforge.mods.toml') { expand properties }
+        from(rootProject.file('LICENSE')) { into 'META-INF' }
     }
 
     tasks.named('test', Test) {
