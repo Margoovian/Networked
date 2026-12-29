@@ -2,18 +2,22 @@ package dev.networked.selftest;
 
 import dev.networked.server.dev.LagSimulator;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.clock.ClockTimeMarkers;
+import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.animal.pig.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -74,7 +78,7 @@ final class ActionStage {
         switch (request.kind()) {
             case StageRequest.PREPARE -> {
                 LagSimulator.setTickLag(request.value(), request.flag());
-                this.prepare(sender.serverLevel().getServer().overworld(), sender, request.value() > 0);
+                this.prepare(sender.level().getServer().overworld(), sender, request.value() > 0);
             }
             case StageRequest.USE_NETWORKED -> ServerSettings.setAll(request.flag());
             case StageRequest.GIVE_EFFECT -> sender.addEffect(new MobEffectInstance(MobEffects.GLOWING, EFFECT_TICKS));
@@ -85,7 +89,7 @@ final class ActionStage {
     }
 
     private static void dropDiamond(ServerPlayer player) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         ItemStack diamond = new ItemStack(Items.DIAMOND);
 
         ItemEntity item = new ItemEntity(level, player.getX(), player.getY() + 0.1, player.getZ(), diamond, 0, 0, 0);
@@ -104,7 +108,7 @@ final class ActionStage {
     }
 
     private void prepare(ServerLevel level, ServerPlayer player, boolean slowMobs) {
-        level.setDayTime(6_000);
+        level.clockManager().moveToTimeMarker(level.registryAccess().getOrThrow(WorldClocks.OVERWORLD), ClockTimeMarkers.NOON);
         clearStage(level);
         placeTargets(level);
         fillInventory(player);
@@ -112,7 +116,7 @@ final class ActionStage {
         player.removeAllEffects();
         // Monsters of a normal world must not get in the way.
         player.setInvulnerable(true);
-        player.teleportTo(level, 0.5, Y, 0.5, 0, -30);
+        player.teleportTo(level, 0.5, Y, 0.5, Set.of(), 0, -30, true);
 
         Pig pig = addPig(level);
 
@@ -180,7 +184,7 @@ final class ActionStage {
             int column = i % 10;
             int row = i / 10;
 
-            Entity stand = EntityType.ARMOR_STAND.create(level);
+            Entity stand = EntityType.ARMOR_STAND.create(level, EntitySpawnReason.COMMAND);
             stand.setPos(10.5 + column, Y, 10.5 + row);
             level.addFreshEntity(stand);
         }
@@ -213,7 +217,7 @@ final class ActionStage {
         }
 
         this.playerTicks++;
-        boolean cooling = this.player.getCooldowns().isOnCooldown(Items.ENDER_PEARL);
+        boolean cooling = this.player.getCooldowns().isOnCooldown(new ItemStack(Items.ENDER_PEARL));
 
         if (cooling && this.cooldownStarted == 0) {
             this.cooldownStarted = Clock.now();

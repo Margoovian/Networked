@@ -50,8 +50,8 @@ public final class PortalExit {
 
     /** The same place as in {@link NetherPortalBlock#getPortalDestination}. */
     private static boolean prepareNetherPortal(ServerPlayer player) {
-        ServerLevel origin = player.serverLevel();
-        ServerLevel destination = player.server.getLevel(origin.dimension() == Level.NETHER ? Level.OVERWORLD : Level.NETHER);
+        ServerLevel origin = player.level();
+        ServerLevel destination = player.level().getServer().getLevel(origin.dimension() == Level.NETHER ? Level.OVERWORLD : Level.NETHER);
 
         if (destination == null) {
             return true;
@@ -77,9 +77,9 @@ public final class PortalExit {
 
     /** Only on the way into the End. The way back leads to the player's bed or the world's spawn. */
     private static boolean prepareEndPortal(ServerPlayer player) {
-        ServerLevel end = player.server.getLevel(Level.END);
+        ServerLevel end = player.level().getServer().getLevel(Level.END);
 
-        if (end == null || player.serverLevel() == end) {
+        if (end == null || player.level() == end) {
             return true;
         }
 

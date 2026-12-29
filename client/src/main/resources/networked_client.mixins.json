@@ -1,13 +1,15 @@
 {
   "required": true,
   "package": "dev.networked.client.mixin",
-  "compatibilityLevel": "JAVA_21",
+  "compatibilityLevel": "JAVA_25",
   "minVersion": "0.8",
   "client": [
     "BlockStatePredictionHandlerMixin",
     "ClientLevelAccessor",
     "ClientPacketListenerMixin",
+    "EntityMixin",
     "EntityRenderDispatcherMixin",
+    "InterpolationHandlerMixin",
     "InventoryMixin",
     "LivingEntityMixin",
     "LocalPlayerMixin",

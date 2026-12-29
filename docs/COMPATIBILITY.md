@@ -4,72 +4,34 @@ What was tested, what came out, and how to repeat it.
 
 ## Performance mods
 
-Tested on 2026-12-26, on Minecraft 1.21.1. "Works" means that all game tests and the action test pass.
+Tested on 2026-12-30, on Minecraft 26.1.2. "Works" means that all game tests pass, and for the mods marked with * also the action
+test with a real client.
 
 | Mod | Result |
 |---|---|
-| Lithium 0.15.4, ModernFix 5.29.1, FerriteCore 7.0.3, ServerCore 1.5.19, Krypton FNP 0.2.28.1, ScalableLux 0.1.0.1, AI Improvements 0.5.3, Alternate Current 1.9.0, Let Me Despawn 1.26.11.1, Noisium 2.3.0 | Works, all together |
-| Sodium 0.8.15, Entity Culling 1.12.3, ImmediatelyFast 1.6.15, BadOptimizations 3.0.1 | Works, together with the above |
-| C2ME 0.4.0-alpha.0.124 | Works |
-| TT20 0.9.4 | Works. Networked keeps the time of players, and TT20 speeds up the rest of the world |
-| Async 0.2.0-alpha | **Do not combine.** Items get lost, also with all of Networked's settings off |
+| Lithium 0.24.7*, ModernFix 5.29.2*, FerriteCore 9.0.0*, ServerCore 1.5.19*, Krypton Reno 26.3.2*, ScalableLux 0.3.0-alpha.0.18*, AI Improvements 0.5.4*, Alternate Current 1.9.0* | Works, all together |
+| Sodium 0.9.4*, Entity Culling 1.12.3*, ImmediatelyFast 1.15.5*, BadOptimizations 3.0.3* | Works, together with the above |
+| C2ME 0.4.0-alpha.0.103* | Works, also together with the above |
+| TT20 0.9.4* | Works, also together with the above. Networked keeps the time of players, and TT20 speeds up the rest of the world |
+| Async 0.2.6-hotfix | **Do not combine.** The game tests pass, but on Minecraft 1.21.1 items got lost, also with all of Networked's settings off. That was not tested again |
 
-Smooth motion was added later and tested on 2026-12-29, with all of the first two rows, C2ME and TT20 together, and with the
-ship mods below. A real client watched 12 pigs and a player, with every other setting on:
+With NeoForge 26.1.2.71, some of the client mods and Async crash while the game starts. That has nothing to do with Networked: the
+MixinExtras 0.5.4 in that NeoForge cannot read them. NeoForge 26.1.2.130 has 0.5.5, and was used for the tests with these mods.
 
-| Biggest jump within one client tick, in blocks | `smoothMotion` off | `smoothMotion` on |
-|---|---|---|
-| Pigs, freezes of 0.4 to 1.2 s | 2.8 | 0.7 |
-| Player, freezes of 0.4 to 1.2 s | 1.7 | 0.9 |
-| Player, 5 TPS | 0.57 | 0.22 |
+## FTB Ultimine
 
-At 5 TPS, pigs stood still in 75% of the client ticks without it, and in none with it. Set it to false if mobs look wrong
-with another mod.
+Tested on 2026-12-30 with FTB Ultimine 26.1.2.8, FTB Library 26.1.2.13 and simulated players. The tests break a whole vein while the
+player lets go of the key, turns or starts the next block before the server is done.
 
-Mob paths (`sendMobPaths`) came after these measurements. All game tests pass with the same mods, and the action test passes with
-the first two rows, C2ME and TT20 together. Not tested: a real client with mob paths and ships. Paths on ships are given in
-places on the ship, so clients do not use them.
+`./gradlew :selftest:runCompatGameTest_ultimine` runs them with both mods in `run/compat/ultimine/mods`.
 
-Sable 2.0.6 comes with Veil 4.3.2, which does not start together with Sodium 0.8.15. That has nothing to do with Networked.
+## Not on this version
 
-## Moving ships and FTB Ultimine
+Sable, Create Aeronautics and Waves are not out for Minecraft 26.1.2, so the code that supports them on 1.21.1 is not in this version.
 
-Tested on 2026-12-26 with Networked 0.3.1 and simulated players, on a server without a window. Not tested: a real client on a
-ship, how ships look on screen, and a ship flown with its own propellers or balloons (the test ship is pushed by the test).
-
-| Mod | What the tests check |
-|---|---|
-| Sable 2.0.6 (the physics under Create Aeronautics) | Standing, walking, digging, placing and picking up items on a ship that moves or turns, while the server is slow |
-| Create Aeronautics, Create (in the modpack below) | Building a ship with the Physics Assembler, and sitting in a seat on a turning ship |
-| FTB Ultimine 2101.1.16 | Breaking a whole vein when the player lets go of the key, turns or starts the next block before the server is done |
-
-`./gradlew :selftest:runCompatGameTest_ships` runs them with Sable, FTB Ultimine, FTB Library and Architectury in
-`run/compat/ships/mods`. **Do not use Networked 0.3.0 with these mods**: players slid off moving ships, and Ultimine sometimes broke one
-block instead of the vein.
-
-## Tested on modpack with 300+ mods
-
-Tested on 2026-12-26 on a dedicated server with 361 mods of the pack, held to 4 processor threads (2 cores) and 6 GB, with
-12 simulated players who dig, build and explore, and farm animals and villagers. With Networked 0.3.1 all 86 game tests pass in it,
-ships and Ultimine included. A real client with the whole pack passed the action test over a real connection with 0.3.0. The
-times below are from 0.3.0 too.
-
-| Typical, at 3 to 6 TPS | Networked off | Networked on |
-|---|---|---|
-| Chest opens | 73 ms | 23 ms |
-| Lever flips | 55 ms | 9 ms |
-| 3 dirt mined (2.9 s without lag) | 6.9 s, blocks came back | 3.1 s, none came back |
-| Golden apple eaten (1.6 s without lag) | 5.3 s | 2.2 s |
-| Time per server tick, less is better | 265 ± 40 ms | 245 ± 29 ms |
-| Fast players put back by the server, in 14 s | about 90 times | never |
-
-Freezes of a second or more still happened, with and without Networked. Actions wait for those.
-
-**Distant Horizons** matters more than anything else here. With the pack's own settings it makes far terrain on the server
-with 8 threads as soon as somebody joins. On 4 threads that left about 1 TPS, and chests took 2 to 3 s without Networked. In the
-server's `config/DistantHorizons.toml`, `numberOfThreads = 1` and `threadRunTimeRatio = "0.25"` brought it back to 4 to 5 TPS.
-
-Not tested: Carry On, item magnets, and playing on ships or with Ultimine by hand.
+No whole modpack was tested on 26.1.2. On 1.21.1 one with 361 mods was, and **Distant Horizons** mattered more than anything else
+there: with the pack's settings it made far terrain with 8 threads as soon as somebody joined. If a server with few cores
+is slow, lower `numberOfThreads` and `threadRunTimeRatio` in its `config/DistantHorizons.toml`.
 
 ## Testing other mods
 

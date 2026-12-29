@@ -6,10 +6,10 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
+import net.minecraft.network.protocol.game.ClientboundSetPlayerInventoryPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action;
 import net.minecraft.server.level.ServerPlayer;
@@ -23,13 +23,11 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.util.ObfuscationReflectionHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /** Bugs found in review. Each of these failed before it was fixed. */
-@GameTestHolder("networkedselftest")
-@PrefixGameTestTemplate(false)
 public final class RegressionTests {
+    private static final int INVENTORY_MENU = 0;
+
     private static final long NANOS_PER_MILLI = 1_000_000L;
 
     /** Digs that began this long before now can all be over already. */
@@ -60,7 +58,7 @@ public final class RegressionTests {
     }
 
     /** An honest player who mines ore slightly early and then selects a sword still gets the drop. */
-    @GameTest(template = "empty", batch = "regression")
+    @GameTest(batch = "regression")
     public static void oreDropSurvivesToolSwitch(GameTestHelper helper) {
         MockClient miner = joinMiner(helper);
         helper.setBlock(FIRST, Blocks.DIAMOND_ORE);
@@ -73,7 +71,7 @@ public final class RegressionTests {
         act(helper, miner.player, Action.STOP_DESTROY_BLOCK, FIRST, start + 400 * NANOS_PER_MILLI);
         helper.assertBlockPresent(Blocks.DIAMOND_ORE, FIRST);
 
-        miner.player.getInventory().selected = 1;
+        miner.player.getInventory().setSelectedSlot(1);
         miner.player.gameMode.tick();
 
         helper.assertBlockPresent(Blocks.AIR, FIRST);
@@ -84,7 +82,7 @@ public final class RegressionTests {
     }
 
     /** A tool cannot lend its speed without wearing out. */
-    @GameTest(template = "empty", batch = "regression")
+    @GameTest(batch = "regression")
     public static void toolSpeedNeedsTheTool(GameTestHelper helper) {
         MockClient miner = joinMiner(helper);
         helper.setBlock(FIRST, Blocks.DIRT);
@@ -97,7 +95,7 @@ public final class RegressionTests {
         act(helper, miner.player, Action.STOP_DESTROY_BLOCK, FIRST, start);
 
         // An empty slot.
-        miner.player.getInventory().selected = 1;
+        miner.player.getInventory().setSelectedSlot(1);
         act(helper, miner.player, Action.ABORT_DESTROY_BLOCK, SECOND, start + 400 * NANOS_PER_MILLI);
 
         boolean broken = helper.getBlockState(FIRST).isAir();
@@ -109,7 +107,7 @@ public final class RegressionTests {
     }
 
     /** A tool that breaks on one block must not have mined the next one. */
-    @GameTest(template = "empty", batch = "regression")
+    @GameTest(batch = "regression")
     public static void brokenToolDoesNotMineTheNextBlock(GameTestHelper helper) {
         MockClient miner = joinMiner(helper);
         helper.setBlock(FIRST, Blocks.STONE);
@@ -137,7 +135,7 @@ public final class RegressionTests {
     }
 
     /** Blocks with no hardness must count towards the queue's limit too. */
-    @GameTest(template = "empty", batch = "regression")
+    @GameTest(batch = "regression")
     public static void digQueueCannotBeFlooded(GameTestHelper helper) {
         MockClient miner = joinMiner(helper);
         helper.setBlock(FIRST, Blocks.DIRT);
@@ -165,7 +163,7 @@ public final class RegressionTests {
     }
 
     /** What a vanilla client's main inventory shows after picking something up with a lectern open. */
-    @GameTest(template = "empty", batch = "regression")
+    @GameTest(batch = "regression")
     public static void pickupWithLecternOpenReachesTheClient(GameTestHelper helper) {
         ClaimScene scene = new ClaimScene(helper, ClaimScene.WEST_OF_ITEM);
         ServerPlayer player = scene.alice.player;
@@ -202,47 +200,35 @@ public final class RegressionTests {
 
     /** Either while the lectern is still open, or when it is closed. */
     private static void assertClientLearnsOfItsDirt(GameTestHelper helper, MockClient client) {
-        List<String> seen = new ArrayList<>();
-        boolean visible = false;
-
-        for (ClientboundContainerSetSlotPacket update : slotUpdates(client)) {
-            seen.add("open:" + describe(update));
-
-            // ClientPacketListener.handleContainerSetSlot ignores menu 0's main slots while another menu is open.
-            if (update.getContainerId() == ClientboundContainerSetSlotPacket.PLAYER_INVENTORY) {
-                visible = true;
-            }
-        }
+        List<ItemStack> seen = new ArrayList<>(inventoryUpdates(client));
 
         client.received.clear();
         client.player.doCloseContainer();
         client.vanillaTick();
         client.player.tick();
 
-        for (ClientboundContainerSetSlotPacket update : slotUpdates(client)) {
-            seen.add("closed:" + describe(update));
+        seen.addAll(inventoryUpdates(client));
 
-            if (update.getItem().is(ClaimScene.DIRT)) {
-                visible = true;
-            }
-        }
-
+        boolean visible = seen.stream().anyMatch(stack -> stack.is(ClaimScene.DIRT));
         helper.assertTrue(visible, "The client never learns of its dirt: " + seen);
     }
 
-    private static List<ClientboundContainerSetSlotPacket> slotUpdates(MockClient client) {
-        return client.received.stream()
-                .filter(ClientboundContainerSetSlotPacket.class::isInstance)
-                .map(ClientboundContainerSetSlotPacket.class::cast)
-                .toList();
-    }
+    private static List<ItemStack> inventoryUpdates(MockClient client) {
+        List<ItemStack> updates = new ArrayList<>();
 
-    private static String describe(ClientboundContainerSetSlotPacket update) {
-        return update.getContainerId() + "/" + update.getSlot() + "=" + update.getItem();
+        for (Object packet : client.received) {
+            if (packet instanceof ClientboundSetPlayerInventoryPacket update) {
+                updates.add(update.contents());
+            } else if (packet instanceof ClientboundContainerSetSlotPacket update && update.getContainerId() == INVENTORY_MENU) {
+                updates.add(update.getItem());
+            }
+        }
+
+        return updates;
     }
 
     /** A full inventory can never receive the item, so it must not keep it from everyone else. */
-    @GameTest(template = "empty", batch = "regression")
+    @GameTest(batch = "regression")
     public static void fullInventoryCannotLockAnItem(GameTestHelper helper) {
         ClaimScene scene = new ClaimScene(helper, ClaimScene.WEST_OF_ITEM);
         ClaimScene.fillInventory(scene.alice);
@@ -275,7 +261,7 @@ public final class RegressionTests {
     }
 
     /** Another mod writes the field directly, for example through an access transformer. */
-    @GameTest(template = "empty", batch = "regression")
+    @GameTest(batch = "regression")
     public static void directlyWrittenDelayIsNoticed(GameTestHelper helper) {
         ClaimScene scene = new ClaimScene(helper, ClaimScene.WEST_OF_ITEM);
 

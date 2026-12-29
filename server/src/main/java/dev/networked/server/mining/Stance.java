@@ -10,7 +10,7 @@ import net.minecraft.server.level.ServerPlayer;
  */
 public record Stance(int slot, float yRot, float xRot, boolean ultimineKey) {
     public static Stance of(ServerPlayer player) {
-        return new Stance(player.getInventory().selected, player.getYRot(), player.getXRot(), Ultimine.isKeyDown(player));
+        return new Stance(player.getInventory().getSelectedSlot(), player.getYRot(), player.getXRot(), Ultimine.isKeyDown(player));
     }
 
     /** The head follows the body only in the player's next tick, but clients aim with the latest rotation. */
@@ -31,7 +31,7 @@ public record Stance(int slot, float yRot, float xRot, boolean ultimineKey) {
     }
 
     private void assume(ServerPlayer player) {
-        player.getInventory().selected = this.slot;
+        player.getInventory().setSelectedSlot(this.slot);
         player.setYRot(this.yRot);
         player.setXRot(this.xRot);
         turnHead(player);

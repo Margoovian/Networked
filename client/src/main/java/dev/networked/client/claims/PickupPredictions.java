@@ -5,11 +5,13 @@ import dev.networked.client.claims.ClaimBook.Claim;
 import dev.networked.common.protocol.ClaimItemPayload;
 import dev.networked.common.protocol.ClaimResultPayload;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.ItemPickupParticle;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.network.HashedStack;
 import net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.sounds.SoundEvents;
@@ -19,11 +21,11 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
 /** Claims dropped items and shows them as picked up early. Client main thread only. */
@@ -32,8 +34,8 @@ public final class PickupPredictions {
     private static final int NO_RETRY_TIME = 0;
 
     private static final int IMPOSSIBLE_STATE_ID = -1;
-    private static final int NO_SLOT = -1;
-    private static final int LEFT_BUTTON = 0;
+    private static final short NO_SLOT = -1;
+    private static final byte LEFT_BUTTON = 0;
 
     /**
      * May still belong to an earlier player or level until the next client tick. Use {@link #currentSession()} unless
@@ -294,16 +296,16 @@ public final class PickupPredictions {
         }
 
         AbstractContainerMenu menu = player.containerMenu;
-        ItemStack carried = menu.getCarried().copy();
+        HashedStack carried = HashedStack.create(menu.getCarried(), player.connection.decoratedHashOpsGenenerator());
 
         player.connection.send(new ServerboundContainerClickPacket(
                 menu.containerId,
                 IMPOSSIBLE_STATE_ID,
                 NO_SLOT,
                 LEFT_BUTTON,
-                ClickType.PICKUP,
-                carried,
-                Int2ObjectMaps.emptyMap()));
+                ContainerInput.PICKUP,
+                Int2ObjectMaps.emptyMap(),
+                carried));
     }
 
     private static void claimTouchedItemsIfEnabled(Session session, long now) {
@@ -356,7 +358,7 @@ public final class PickupPredictions {
 
     private static void claim(Session session, ItemEntity item, long now) {
         Claim claim = session.book.open(item.getId(), now);
-        PacketDistributor.sendToServer(new ClaimItemPayload(claim.id, claim.entityId));
+        ClientPacketDistributor.sendToServer(new ClaimItemPayload(claim.id, claim.entityId));
 
         double rivalDistance = nearestRivalDistance(session, item);
         boolean failedBefore = session.book.failedBefore(claim.entityId);
@@ -416,15 +418,11 @@ public final class PickupPredictions {
         ClientLevel level = session.level;
 
         float volume = 0.2F;
-        float pitch = (level.random.nextFloat() - level.random.nextFloat()) * 1.4F + 2.0F;
+        float pitch = (level.getRandom().nextFloat() - level.getRandom().nextFloat()) * 1.4F + 2.0F;
         level.playLocalSound(item.getX(), item.getY(), item.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, volume, pitch, false);
 
-        minecraft.particleEngine.add(new ItemPickupParticle(
-                minecraft.getEntityRenderDispatcher(),
-                minecraft.renderBuffers(),
-                level,
-                item,
-                session.player));
+        EntityRenderState picture = minecraft.getEntityRenderDispatcher().extractEntity(item, 1.0F);
+        minecraft.particleEngine.add(new ItemPickupParticle(level, picture, session.player, item.getDeltaMovement()));
     }
 
     private static void undo(Session session, Claim claim, long now, int retryAfter) {

@@ -5,11 +5,11 @@ import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Server to client: the answer to a {@link ClaimItemPayload}. {@code retryAfterMillis} is 0 unless too early. */
 public record ClaimResultPayload(int claimId, int entityId, ClaimStatus status, int retryAfterMillis) implements CustomPacketPayload {
-    private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(NetworkedCommon.MOD_ID, "claim_result");
+    private static final Identifier ID = Identifier.fromNamespaceAndPath(NetworkedCommon.MOD_ID, "claim_result");
 
     public static final Type<ClaimResultPayload> TYPE = new Type<>(ID);
 

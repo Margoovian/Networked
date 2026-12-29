@@ -1,7 +1,6 @@
 package dev.networked.server.lane;
 
 import dev.networked.server.mixin.ServerGamePacketListenerImplAccessor;
-import java.util.Comparator;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.network.protocol.Packet;
@@ -19,10 +18,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** Prepares the chunks that vanilla looks at when it moves or ticks a player. It would wait for those that are not there. */
 final class Destination {
-    /**
-     * In blocks. Nobody gets this far with one packet. On Sable's ships, clients send places on the ship, whose blocks are
-     * stored very far away, and Sable turns them into real ones later.
-     */
+    /** In blocks. Nobody gets this far with one packet. */
     private static final double FAR = 32;
 
     /** In blocks. Vanilla also looks at the blocks next to the ones that the player touches. */
@@ -34,7 +30,7 @@ final class Destination {
      * Keeps a chunk loading until the player gets there. Vanilla only loads what is around the place where it last handled a
      * movement, so after a teleport nothing else would ask for the chunk.
      */
-    private static final TicketType<ChunkPos> TICKET = TicketType.create("networked_destination", Comparator.comparingLong(ChunkPos::toLong), TICKET_TICKS);
+    private static final TicketType TICKET = new TicketType(TICKET_TICKS, TicketType.FLAG_LOADING | TicketType.FLAG_CAN_EXPIRE_IF_UNLOADED);
 
     private Destination() {}
 
@@ -52,7 +48,7 @@ final class Destination {
 
         return switch (packet) {
             case ServerboundMovePlayerPacket move -> prepare(player, move.getX(player.getX()), move.getZ(player.getZ()));
-            case ServerboundMoveVehiclePacket move -> prepare(player.getRootVehicle(), move.getX(), move.getZ());
+            case ServerboundMoveVehiclePacket move -> prepare(player.getRootVehicle(), move.position().x, move.position().z);
             default -> true;
         };
     }
@@ -87,8 +83,7 @@ final class Destination {
         for (int chunkX = SectionPos.posToSectionCoord(area.minX); chunkX <= lastX; chunkX++) {
             for (int chunkZ = SectionPos.posToSectionCoord(area.minZ); chunkZ <= lastZ; chunkZ++) {
                 if (chunks.getChunkNow(chunkX, chunkZ) == null) {
-                    ChunkPos missing = new ChunkPos(chunkX, chunkZ);
-                    chunks.addRegionTicket(TICKET, missing, 0, missing);
+                    chunks.addTicketWithRadius(TICKET, new ChunkPos(chunkX, chunkZ), 0);
                     isReady = false;
                 }
             }

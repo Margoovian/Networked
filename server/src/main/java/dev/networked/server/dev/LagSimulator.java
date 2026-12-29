@@ -7,7 +7,7 @@ import io.netty.channel.ChannelPromise;
 import java.util.ArrayDeque;
 import java.util.Queue;
 import java.util.concurrent.TimeUnit;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.network.HandlerNames;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -87,7 +87,7 @@ public final class LagSimulator {
         }
 
         Entity entity = event.getEntity();
-        boolean isOnServer = !entity.level().isClientSide;
+        boolean isOnServer = !entity.level().isClientSide();
 
         if (isOnServer && !(entity instanceof Player)) {
             beBusy(SLICE_MILLIS);

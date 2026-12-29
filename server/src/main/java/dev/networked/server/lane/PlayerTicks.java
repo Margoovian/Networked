@@ -52,7 +52,7 @@ public final class PlayerTicks {
     /** Called at the start of every tick that vanilla gives a player's connection. */
     public static void onTick(ServerGamePacketListenerImpl connection) {
         TickDebt debt = ((Owner) connection).networked$debt();
-        debt.onVanillaTick(System.nanoTime(), nanosPerTick(connection.player.server));
+        debt.onVanillaTick(System.nanoTime(), nanosPerTick(connection.player.level().getServer()));
     }
 
     /** Called again and again while a singleplayer game is paused, when nobody misses any ticks. */
@@ -137,7 +137,7 @@ public final class PlayerTicks {
             throw new ReportedException(CrashReport.forThrowable(exception, "Ticking memory connection"));
         }
 
-        LOGGER.warn("Failed to tick {}", player.getGameProfile().getName(), exception);
+        LOGGER.warn("Failed to tick {}", player.getPlainTextName(), exception);
 
         Component reason = Component.literal("Internal server error");
         connection.send(new ClientboundDisconnectPacket(reason), PacketSendListener.thenRun(() -> connection.disconnect(reason)));

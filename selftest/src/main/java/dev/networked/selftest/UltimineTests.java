@@ -2,11 +2,9 @@ package dev.networked.selftest;
 
 import dev.networked.server.lane.PlayerLane;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
@@ -14,7 +12,6 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -22,17 +19,13 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.level.BlockEvent;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
 
 /**
  * FTB Ultimine breaks a whole vein when the player breaks one block with a key held. Only registered when it is loaded.
  * The vein is a wall of nine coal ores, which an iron pickaxe breaks in 15 ticks each.
  */
-@PrefixGameTestTemplate(false)
 public final class UltimineTests {
-    private static final String NETWORKED = "networkedselftest";
-
     /** Longer than the digging time. */
     private static final long WHOLE_DIG_MILLIS = 800;
 
@@ -50,12 +43,10 @@ public final class UltimineTests {
 
     private static final List<BlockPos> VEIN = BlockPos.betweenClosedStream(3, 2, 5, 5, 4, 5).map(BlockPos::immutable).toList();
     private static final BlockPos TARGET = new BlockPos(4, 3, 5);
-    private static final ResourceLocation KEY = ResourceLocation.fromNamespaceAndPath("ftbultimine", "key_pressed_packet");
 
     /** A player with an iron pickaxe in front of the vein. */
     private record Miner(GameTestHelper helper, MockClient client, ItemStack pickaxe) {
         static Miner join(GameTestHelper helper) {
-            repairArchitectury();
             BlockPos.betweenClosed(0, 1, 0, 8, 1, 8).forEach(position -> helper.setBlock(position, Blocks.STONE));
             VEIN.forEach(ore -> helper.setBlock(ore, Blocks.COAL_ORE));
 
@@ -68,7 +59,7 @@ public final class UltimineTests {
         }
 
         void look(float yaw) {
-            this.client.send(new ServerboundMovePlayerPacket.Rot(yaw, 0, true));
+            this.client.send(new ServerboundMovePlayerPacket.Rot(yaw, 0, true, false));
         }
 
         void key(boolean pressed) {
@@ -124,50 +115,17 @@ public final class UltimineTests {
         }
     }
 
-    /**
-     * Architectury 13.0.12 collects packet types in a HashMap while mods load in parallel, so now and then one gets lost.
-     * Ultimine then fails after each vein, with or without Networked.
-     */
-    static void repairArchitectury() {
+    private static Packet<?> keyPacket(boolean pressed) {
         try {
-            Class<?> aggregator = Class.forName("dev.architectury.impl.NetworkAggregator");
-            Class<?> transformer = Class.forName("dev.architectury.networking.transformers.PacketTransformer");
-
-            for (String name : new String[] {"SendShapePacket", "SyncUltimineTimePacket"}) {
-                Class<?> packet = Class.forName("dev.ftb.mods.ftbultimine.net." + name);
-                registerIfLost(aggregator, transformer, packet);
-            }
-        } catch (ReflectiveOperationException exception) {
-            throw new IllegalStateException(exception);
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static void registerIfLost(Class<?> aggregator, Class<?> transformer, Class<?> packet) throws ReflectiveOperationException {
-        ResourceLocation id = ((CustomPacketPayload.Type<?>) packet.getField("TYPE").get(null)).id();
-
-        Map<Object, Object> codecs = (Map<Object, Object>) aggregator.getField("S2C_CODECS").get(null);
-        codecs.putIfAbsent(id, packet.getField("STREAM_CODEC").get(null));
-
-        Map<Object, Object> transformers = (Map<Object, Object>) aggregator.getField("S2C_TRANSFORMERS").get(null);
-        transformers.putIfAbsent(id, transformer.getMethod("none").invoke(null));
-    }
-
-    /** Built the way Architectury sends the packets of its mods. */
-    static Packet<?> keyPacket(boolean pressed) {
-        CustomPacketPayload.Type<CustomPacketPayload> type = new CustomPacketPayload.Type<>(KEY);
-        byte[] content = {(byte) (pressed ? 1 : 0)};
-
-        try {
-            Class<?> payloadClass = Class.forName("dev.architectury.impl.NetworkAggregator$BufCustomPacketPayload");
-            Object payload = payloadClass.getConstructor(CustomPacketPayload.Type.class, byte[].class).newInstance(type, content);
+            Class<?> payloadClass = Class.forName("dev.ftb.mods.ftbultimine.net.KeyPressedPacket");
+            Object payload = payloadClass.getConstructor(boolean.class).newInstance(pressed);
             return new ServerboundCustomPayloadPacket((CustomPacketPayload) payload);
         } catch (ReflectiveOperationException exception) {
             throw new IllegalStateException(exception);
         }
     }
 
-    static void sleep(long millis) {
+    private static void sleep(long millis) {
         try {
             Thread.sleep(millis);
         } catch (InterruptedException exception) {
@@ -176,7 +134,7 @@ public final class UltimineTests {
     }
 
     /** Everything arrives and is handled within one slow tick. */
-    @GameTest(templateNamespace = NETWORKED, template = "empty", batch = "ultimine1", timeoutTicks = 200)
+    @GameTest(batch = "ultimine1", timeoutTicks = 200)
     public static void wholeVeinInTheMiddleOfATick(GameTestHelper helper) {
         Miner miner = Miner.join(helper);
 
@@ -200,7 +158,7 @@ public final class UltimineTests {
                 .thenSucceed();
     }
 
-    @GameTest(templateNamespace = NETWORKED, template = "empty", batch = "ultimine2", timeoutTicks = 200)
+    @GameTest(batch = "ultimine2", timeoutTicks = 200)
     public static void withoutTheKeyOnlyOneBlock(GameTestHelper helper) {
         Miner miner = Miner.join(helper);
 
@@ -250,25 +208,25 @@ public final class UltimineTests {
                 .thenSucceed();
     }
 
-    @GameTest(templateNamespace = NETWORKED, template = "empty", batch = "ultimine3", timeoutTicks = 200)
+    @GameTest(batch = "ultimine3", timeoutTicks = 200)
     public static void earlyClientStillGetsTheVein(GameTestHelper helper) {
         earlyDigStillBreaksTheVein(helper, Miner.join(helper), () -> {});
     }
 
-    @GameTest(templateNamespace = NETWORKED, template = "empty", batch = "ultimine4", timeoutTicks = 200)
+    @GameTest(batch = "ultimine4", timeoutTicks = 200)
     public static void lookingAwayStillGetsTheVein(GameTestHelper helper) {
         Miner miner = Miner.join(helper);
         earlyDigStillBreaksTheVein(helper, miner, () -> miner.look(SIDEWAYS));
     }
 
-    @GameTest(templateNamespace = NETWORKED, template = "empty", batch = "ultimine5", timeoutTicks = 200)
+    @GameTest(batch = "ultimine5", timeoutTicks = 200)
     public static void lettingGoStillGetsTheVein(GameTestHelper helper) {
         Miner miner = Miner.join(helper);
         earlyDigStillBreaksTheVein(helper, miner, () -> miner.key(false));
     }
 
     /** A tick turns the player's head after the body. Ultimine goes by the head. */
-    @GameTest(templateNamespace = NETWORKED, template = "empty", batch = "ultimine7", timeoutTicks = 200)
+    @GameTest(batch = "ultimine7", timeoutTicks = 200)
     public static void turningAndBreakingInOneTick(GameTestHelper helper) {
         Miner miner = Miner.join(helper);
 
@@ -292,10 +250,10 @@ public final class UltimineTests {
     }
 
     /** What another mod does wrong while a block breaks must not stop the server, even if the block breaks a moment later. */
-    @GameTest(templateNamespace = NETWORKED, template = "empty", batch = "ultimine8", timeoutTicks = 200)
+    @GameTest(batch = "ultimine8", timeoutTicks = 200)
     public static void errorsInOtherModsDoNotStopTheServer(GameTestHelper helper) {
         Miner miner = Miner.join(helper);
-        Consumer<BlockEvent.BreakEvent> brokenMod = event -> {
+        Consumer<BreakBlockEvent> brokenMod = event -> {
             if (event.getPlayer() == miner.client.player) {
                 throw new IllegalStateException("Thrown by the test");
             }
@@ -313,7 +271,7 @@ public final class UltimineTests {
                     miner.handle();
                     sleep(REMAINING_MILLIS);
 
-                    NeoForge.EVENT_BUS.addListener(BlockEvent.BreakEvent.class, brokenMod);
+                    NeoForge.EVENT_BUS.addListener(BreakBlockEvent.class, brokenMod);
 
                     try {
                         miner.client.player.gameMode.tick();
@@ -327,7 +285,7 @@ public final class UltimineTests {
     }
 
     /** Pressing the key for the next block must not spread to one that was finished without it. */
-    @GameTest(templateNamespace = NETWORKED, template = "empty", batch = "ultimine6", timeoutTicks = 200)
+    @GameTest(batch = "ultimine6", timeoutTicks = 200)
     public static void keyForTheNextBlockComesTooLate(GameTestHelper helper) {
         Miner miner = Miner.join(helper);
 

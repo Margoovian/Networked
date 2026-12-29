@@ -5,20 +5,17 @@ import dev.networked.common.protocol.ClaimResultPayload;
 import dev.networked.common.protocol.ClaimStatus;
 import dev.networked.server.RateLimiter;
 import dev.networked.server.ServerConfig;
-import dev.networked.server.compat.Ships;
 import io.netty.util.Attribute;
 import io.netty.util.AttributeKey;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.RejectedExecutionException;
-import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -109,7 +106,7 @@ public final class ItemClaims {
     @Nullable
     private static UUID holder(ItemEntity item) {
         // In singleplayer the client's copy of the item has the same id.
-        if (item.level().isClientSide || item == handingOver) {
+        if (item.level().isClientSide() || item == handingOver) {
             return null;
         }
 
@@ -138,7 +135,7 @@ public final class ItemClaims {
     /** Returns false if the server has stopped and will not run the commit. */
     private static boolean queueCommit(ServerPlayer player, ClaimItemPayload claim) {
         try {
-            player.server.executeIfPossible(() -> commit(player, claim));
+            player.level().getServer().executeIfPossible(() -> commit(player, claim));
             return true;
         } catch (RejectedExecutionException serverStopped) {
             return false;
@@ -147,7 +144,7 @@ public final class ItemClaims {
 
     private static void commit(ServerPlayer player, ClaimItemPayload claim) {
         ClaimStatus result = ClaimStatus.REVOKED;
-        MinecraftServer server = player.server;
+        MinecraftServer server = player.level().getServer();
 
         try {
             // A stopping server has already saved its players, so nothing may change hands any more. It also runs new
@@ -180,7 +177,7 @@ public final class ItemClaims {
             return false;
         }
 
-        Entity entity = player.serverLevel().getEntity(entityId);
+        Entity entity = player.level().getEntity(entityId);
 
         if (!(entity instanceof ItemEntity item)) {
             return false;
@@ -218,15 +215,13 @@ public final class ItemClaims {
         return !clock.networked$neverPickable() && clock.networked$pickableAtNanos() - System.nanoTime() <= 0;
     }
 
-    /** Vanilla's pickup box, plus the tolerance and however far a moving ship has just carried either of them. */
+    /** Vanilla's pickup box, plus the tolerance. */
     private static boolean canTouch(ServerPlayer player, ItemEntity item) {
         if (!isPlaying(player) || !player.isAlive() || player.isSpectator()) {
             return false;
         }
 
-        AABB pickupBox = vanillaPickupBox(player);
-        double shipMovement = Math.max(Ships.lastStep(player), Ships.lastStep(item));
-        AABB reach = pickupBox.inflate(TOLERANCE + shipMovement);
+        AABB reach = vanillaPickupBox(player).inflate(TOLERANCE);
 
         return reach.intersects(item.getBoundingBox());
     }
@@ -245,7 +240,7 @@ public final class ItemClaims {
 
     /** False once the player has left or respawned, since both leave the old player object behind. */
     private static boolean isPlaying(ServerPlayer player) {
-        return !player.hasDisconnected() && player.server.getPlayerList().getPlayer(player.getUUID()) == player;
+        return !player.hasDisconnected() && player.level().getServer().getPlayerList().getPlayer(player.getUUID()) == player;
     }
 
     private static void sendInventory(ServerPlayer player) {
@@ -255,24 +250,17 @@ public final class ItemClaims {
 
         player.containerMenu.broadcastChanges();
 
-        // Other screens leave out the off hand, and some leave out the inventory altogether. The client ignores menu 0
-        // while another is open, and broadcasting it would make the server believe the client is up to date.
+        // Other screens leave out the off hand, and some leave out the inventory altogether.
         Inventory inventory = player.getInventory();
 
-        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+        // The slots after the off hand are only for animals.
+        for (int slot = 0; slot <= Inventory.SLOT_OFFHAND; slot++) {
             boolean missingFromMenu = player.containerMenu.findSlot(inventory, slot).isEmpty();
 
             if (missingFromMenu) {
-                sendInventorySlot(player, slot, inventory.getItem(slot).copy());
+                player.connection.send(inventory.createInventoryUpdatePacket(slot));
             }
         }
-    }
-
-    private static void sendInventorySlot(ServerPlayer player, int slot, ItemStack stack) {
-        int containerId = ClientboundContainerSetSlotPacket.PLAYER_INVENTORY;
-        int stateId = 0;
-
-        player.connection.send(new ClientboundContainerSetSlotPacket(containerId, stateId, slot, stack));
     }
 
     /** Does nothing for players without the mod. */

@@ -1,13 +1,10 @@
 package dev.networked.selftest;
 
-import java.util.ArrayList;
-import java.util.List;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 
 /** Starts the tests chosen with the system property {@code networked.selftest}, and registers the game tests. */
 @Mod("networkedselftest")
@@ -16,7 +13,15 @@ public final class SelfTestMod {
 
     public SelfTestMod(IEventBus modBus, Dist dist) {
         modBus.addListener(EchoPayload::register);
-        modBus.addListener((RegisterGameTestsEvent event) -> testsForOtherMods().forEach(event::register));
+
+        if (ModList.get().isLoaded(SERVER_MOD)) {
+            modBus.addListener(GameTests::registerFunctions);
+        }
+
+        // Clients are told about all tests, and the guest of the race would not know them.
+        if (dist.isDedicatedServer()) {
+            modBus.addListener(GameTests::registerTests);
+        }
 
         String test = System.getProperty("networked.selftest", "");
         boolean needsActionStage = test.equals("actions") || test.equals("dedicated");
@@ -54,35 +59,5 @@ public final class SelfTestMod {
             }
             default -> {}
         }
-    }
-
-    /** Tests that only make sense, and only load, together with another mod. */
-    static List<Class<?>> testsForOtherMods() {
-        List<Class<?>> tests = new ArrayList<>();
-
-        if (!ModList.get().isLoaded(SERVER_MOD)) {
-            return tests;
-        }
-
-        boolean ships = ModList.get().isLoaded("sable");
-        boolean ultimine = ModList.get().isLoaded("ftbultimine");
-
-        if (ships) {
-            tests.add(ShipTests.class);
-        }
-
-        if (ultimine) {
-            tests.add(UltimineTests.class);
-        }
-
-        if (ships && ModList.get().isLoaded("simulated")) {
-            tests.add(AeronauticsTests.class);
-        }
-
-        if (ships && ultimine) {
-            tests.add(ShipUltimineTests.class);
-        }
-
-        return tests;
     }
 }

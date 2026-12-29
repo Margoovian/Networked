@@ -23,6 +23,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -38,6 +39,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
@@ -113,7 +115,7 @@ final class Bots {
         var explore = Commands.argument("on", BoolArgumentType.bool()).executes(this::switchExploring);
 
         event.getDispatcher().register(Commands.literal("bots")
-                .requires(source -> source.hasPermission(4))
+                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
                 .then(count)
                 .then(Commands.literal("mobs").then(each))
                 .then(Commands.literal("networked").then(networked))
@@ -255,7 +257,7 @@ final class Bots {
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    void onBreak(BlockEvent.BreakEvent event) {
+    void onBreak(BreakBlockEvent event) {
         for (Bot bot : this.bots) {
             Times times = bot.times();
 
@@ -312,7 +314,7 @@ final class Bots {
             int offsetX = i % 5 - 2;
             int offsetZ = i / 5 % 5 - 2;
 
-            Mob mob = kinds.get(i % kinds.size()).create(level);
+            Mob mob = kinds.get(i % kinds.size()).create(level, EntitySpawnReason.COMMAND);
             mob.setPos(Vec3.atBottomCenterOf(pen.offset(offsetX, 0, offsetZ)));
             mob.setPersistenceRequired();
             level.addFreshEntity(mob);
@@ -423,7 +425,7 @@ final class Bots {
         double z = bot.home().getZ() + 0.5 + Math.sin(angle) * WALK_RADIUS;
 
         // Looks down, so that thrown items land at the feet and are picked up again.
-        bot.client().send(new ServerboundMovePlayerPacket.PosRot(x, bot.home().getY(), z, 0, 90, true));
+        bot.client().send(new ServerboundMovePlayerPacket.PosRot(x, bot.home().getY(), z, 0, 90, true, false));
     }
 
     /** Builds and digs up the same block of dirt, and throws one away to pick it up again. */

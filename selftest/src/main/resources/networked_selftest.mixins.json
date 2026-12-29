@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "dev.networked.selftest.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "minVersion": "0.8",
+  "mixins": [
+    "GameTestHooksMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

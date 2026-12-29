@@ -1,15 +1,16 @@
 package dev.networked.selftest;
 
 import com.mojang.logging.LogUtils;
-import java.util.Collection;
+import java.util.List;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestBatch;
 import net.minecraft.gametest.framework.GameTestBatchFactory;
 import net.minecraft.gametest.framework.GameTestInfo;
-import net.minecraft.gametest.framework.GameTestRegistry;
+import net.minecraft.gametest.framework.GameTestInstance;
 import net.minecraft.gametest.framework.GameTestRunner;
-import net.minecraft.gametest.framework.GameTestTicker;
 import net.minecraft.gametest.framework.MultipleTestTracker;
 import net.minecraft.gametest.framework.StructureGridSpawner;
 import net.minecraft.server.level.ServerLevel;
@@ -18,10 +19,7 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.slf4j.Logger;
 
-/**
- * Runs the game tests on a normal dedicated server with {@code /networkedtests}. NeoForge only offers them in a development
- * environment, where some big mods refuse to load.
- */
+/** Runs the game tests on a normal dedicated server with {@code /networkedtests}. */
 final class PackTests {
     private static final Logger LOGGER = LogUtils.getLogger();
 
@@ -35,7 +33,7 @@ final class PackTests {
     @SubscribeEvent
     void onRegisterCommands(RegisterCommandsEvent event) {
         var command = Commands.literal("networkedtests")
-                .requires(source -> source.hasPermission(4))
+                .requires(Commands.hasPermission(Commands.LEVEL_OWNERS))
                 .executes(context -> {
                     this.start(context.getSource().getServer().overworld());
                     return 1;
@@ -45,33 +43,18 @@ final class PackTests {
     }
 
     private void start(ServerLevel level) {
-        if (GameTestRegistry.getAllTestFunctions().isEmpty()) {
-            registerTests();
-        }
+        List<Holder.Reference<GameTestInstance>> tests = level.registryAccess()
+                .lookupOrThrow(Registries.TEST_INSTANCE)
+                .listElements()
+                .filter(test -> test.key().identifier().getNamespace().equals(GameTests.NAMESPACE))
+                .toList();
 
-        Collection<GameTestBatch> batches = GameTestBatchFactory.fromTestFunction(GameTestRegistry.getAllTestFunctions(), level);
+        List<GameTestBatch> batches = GameTestBatchFactory.divideIntoBatches(tests, GameTestBatchFactory.DIRECT, level);
         StructureGridSpawner spawner = new StructureGridSpawner(FIRST_STRUCTURE, STRUCTURES_PER_ROW, false);
         GameTestRunner runner = GameTestRunner.Builder.fromBatches(batches, level).newStructureSpawner(spawner).build();
 
         this.tracker = new MultipleTestTracker(runner.getTestInfos());
         runner.start();
-    }
-
-    private static void registerTests() {
-        Class<?>[] ownTests = {
-            ClaimGameTests.class,
-            ClaimSmokeTests.class,
-            LaneGameTests.class,
-            MenuTests.class,
-            MiningGameTests.class,
-            RegressionTests.class
-        };
-
-        for (Class<?> tests : ownTests) {
-            GameTestRegistry.register(tests);
-        }
-
-        SelfTestMod.testsForOtherMods().forEach(GameTestRegistry::register);
     }
 
     @SubscribeEvent
@@ -80,13 +63,11 @@ final class PackTests {
             return;
         }
 
-        GameTestTicker.SINGLETON.tick();
-
         if (this.tracker.isDone()) {
             LOGGER.info("NETWORKED_TESTS SUMMARY {} tests, {} failed", this.tracker.getTotalCount(), this.tracker.getFailedRequiredCount());
 
             for (GameTestInfo failed : this.tracker.getFailedRequired()) {
-                LOGGER.error("NETWORKED_TESTS FAIL {}", failed.getTestName(), failed.getError());
+                LOGGER.error("NETWORKED_TESTS FAIL {}", failed.id(), failed.getError());
             }
 
             this.tracker = null;

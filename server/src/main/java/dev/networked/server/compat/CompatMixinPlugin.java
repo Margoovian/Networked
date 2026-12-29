@@ -2,30 +2,16 @@ package dev.networked.server.compat;
 
 import java.util.List;
 import java.util.Set;
-import net.neoforged.fml.loading.LoadingModList;
+import net.neoforged.fml.loading.FMLLoader;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
-/** Applies the mixins into other mods only if those mods are there. */
+/** Applies the mixins into TT20 only if it is there. */
 public final class CompatMixinPlugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        String simpleName = mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1);
-        return LoadingModList.get().getModFileById(targetMod(simpleName)) != null;
-    }
-
-    /** The names of the mixins tell which mod they are for. */
-    private static String targetMod(String mixinName) {
-        if (mixinName.startsWith("Ship")) {
-            return "sable";
-        }
-
-        if (mixinName.startsWith("Waves")) {
-            return "waves";
-        }
-
-        return Tt20.MOD_ID;
+        return FMLLoader.getCurrent().getLoadingModList().getModFileById(Tt20.MOD_ID) != null;
     }
 
     @Override

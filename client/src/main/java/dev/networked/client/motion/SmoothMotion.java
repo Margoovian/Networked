@@ -10,6 +10,7 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.InterpolationHandler;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -25,8 +26,8 @@ import org.jetbrains.annotations.Nullable;
  * entities stop and go, and after a freeze they jump. Here they follow a {@link MotionPath} at the {@link ServerPace}.
  */
 public final class SmoothMotion {
-    /** What vanilla passes for every update from the server. Other mods that move entities use what they like. */
-    private static final int VANILLA_STEPS = 3;
+    /** What vanilla takes for every update from the server. Other mods that move entities use what they like. */
+    private static final int VANILLA_STEPS = InterpolationHandler.DEFAULT_INTERPOLATION_STEPS;
 
     /**
      * How far behind the server an entity is shown at most, in server ticks. The next update has to be there before the last
@@ -38,8 +39,8 @@ public final class SmoothMotion {
     private static final int MOST_HEAD_STEPS = 20;
 
     /**
-     * In blocks. Nobody can see a jump like this happen, so it needs no smoothing. It also leaves entities on Sable's ships
-     * alone: their places are sent as places on the ship, whose blocks are stored very far away.
+     * In blocks. Nobody can see a jump like this happen, so it needs no smoothing. It also leaves entities alone whose places
+     * a mod sends in coordinates of its own.
      */
     private static final double FAR = 64;
 
@@ -142,7 +143,7 @@ public final class SmoothMotion {
 
     /** The server says where an entity is. Returns whether it is taken care of, so that vanilla must not move it. */
     public static boolean onUpdate(LivingEntity entity, Vec3 position, float yaw, float pitch, int steps) {
-        if (moving) {
+        if (moving || !entity.level().isClientSide()) {
             return false;
         }
 
@@ -168,9 +169,24 @@ public final class SmoothMotion {
         return path;
     }
 
+    /** The server has moved an entity without going through {@link #onUpdate}. */
+    public static void onTeleport(Entity entity) {
+        PATHS.remove(entity);
+    }
+
+    /** Whether an entity is on its way to where the server says it is. */
+    public static boolean isOnTheWay(LivingEntity entity) {
+        return latest(entity) != null;
+    }
+
     /** The latest place that the server has sent, or null if vanilla knows it. */
     @Nullable
     private static Placement latest(LivingEntity entity) {
+        // In singleplayer, the server asks as well, for its own entities and on its own thread.
+        if (moving || !entity.level().isClientSide()) {
+            return null;
+        }
+
         MotionPath path = PATHS.get(entity);
         return path == null ? null : path.latest();
     }
@@ -192,7 +208,7 @@ public final class SmoothMotion {
 
     /** Heads turn as in vanilla, but take as long as the server takes until its next update. */
     public static int headSteps(LivingEntity entity, int steps) {
-        if (!entity.level().isClientSide || !isOn() || steps != VANILLA_STEPS) {
+        if (!entity.level().isClientSide() || !isOn() || steps != VANILLA_STEPS) {
             return steps;
         }
 
@@ -213,9 +229,9 @@ public final class SmoothMotion {
 
     private static boolean canSmooth(LivingEntity entity) {
         return isOn()
-                && entity.level().isClientSide
+                && entity.level().isClientSide()
                 && !entity.isPassenger()
-                && !entity.isControlledByLocalInstance();
+                && !entity.isLocalInstanceAuthoritative();
     }
 
     private static int interval(LivingEntity entity) {
@@ -234,12 +250,14 @@ public final class SmoothMotion {
     }
 
     private static void moveAsVanilla(LivingEntity entity, Placement target, int steps) {
-        Vec3 position = target.position();
+        InterpolationHandler interpolation = entity.getInterpolation();
         moving = true;
 
         try {
-            entity.lerpTo(position.x, position.y, position.z, target.yaw(), target.pitch(), steps);
+            interpolation.setInterpolationLength(steps);
+            interpolation.interpolateTo(target.position(), target.yaw(), target.pitch());
         } finally {
+            interpolation.setInterpolationLength(VANILLA_STEPS);
             moving = false;
         }
     }

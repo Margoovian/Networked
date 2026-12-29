@@ -7,7 +7,6 @@ dependencies {
     compileOnly project(':common')
     compileOnly project(':server')
     compileOnly project(':client')
-    sable.each { compileOnly(it) { transitive = false } }
 }
 
 // Each folder run/compat/<set>/ gets its own two runs, with the jars in its mods folder. Mods that only work in a client
@@ -29,7 +28,7 @@ neoForge {
         gameTestServer {
             type = 'gameTestServer'
             gameDirectory = rootProject.file('run/gametest')
-            systemProperty 'neoforge.enabledGameTestNamespaces', 'networkedselftest'
+            programArguments.addAll '--tests', 'networkedselftest:*'
         }
 
         // A real client mining on a deliberately slow server. Prints timings and exits.
@@ -44,6 +43,7 @@ neoForge {
             client()
             gameDirectory = rootProject.file('run/actions')
             systemProperty 'networked.selftest', 'actions'
+            systemProperty 'networked.limit', '330'
             programArguments.addAll '--width', '480', '--height', '270'
         }
 
@@ -52,6 +52,7 @@ neoForge {
                 client()
                 gameDirectory = new File(set, 'actions')
                 systemProperty 'networked.selftest', 'actions'
+                systemProperty 'networked.limit', '330'
                 // -Pstage=127.0.0.1:25565 tests on a dedicated server that runs this mod with -Dnetworked.selftest=dedicated.
                 if (providers.gradleProperty('stage').present) {
                     systemProperty 'networked.stage.server', providers.gradleProperty('stage').get()
@@ -63,7 +64,7 @@ neoForge {
             create("compatGameTest_${set.name}") {
                 type = 'gameTestServer'
                 gameDirectory = new File(set, 'gametest')
-                systemProperty 'neoforge.enabledGameTestNamespaces', 'networkedselftest'
+                programArguments.addAll '--tests', 'networkedselftest:*'
             }
         }
 

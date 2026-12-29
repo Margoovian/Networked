@@ -1,12 +1,13 @@
 # Networked!: design
 
-NeoForge 21.1.268, Minecraft 1.21.1, Java 21, Mojang names. Two general
+NeoForge 26.1.2.71, Minecraft 26.1.2, Java 25, Mojang names. Two general
 mechanisms cover every action. Mining and item pickup have their own code on top, because more can be done for them.
 
 ## The problem
 
 Player actions wait for the server's tick loop. At 5 TPS a tick is 200 ms, so mining takes four times as long and
-picking up an item waits for the next tick. When two players want the same item, neither knows who got it until then.
+picking up an item waits for the next tick. Since Minecraft 26.1 the server handles packets only once, at the start of a
+tick, so actions wait even on a server without lag, though only for up to 50 ms. When two players want the same item, neither knows who got it until then.
 
 ## Principles
 
@@ -35,8 +36,11 @@ Two causes make every action slow on a slow server. Each has one fix, which does
 
 - `ConnectionMixin` notes which packet a network thread is handling. Whatever that thread queues for the server thread
   becomes a `LaneTask`. This includes the payloads of other mods, because they are queued the same way.
+- Vanilla has two queues, and a `LaneTask` fits in both: `PacketProcessor` for packets (`PacketProcessorMixin`), and the
+  server's own for other work.
 - A `LaneTask` waits in vanilla's queue and in the lane. The lane runs it at the next *safe point*: between two entities or
   two block entities, at most every 2 ms. If no safe point comes, vanilla runs it as usual.
+- Between two ticks the server handles a `LaneTask` as soon as it arrives. Vanilla leaves packets for the next tick.
 - One player's packets always stay in order. Commands, respawning and other packets that can change the whole world wait
   for the end of the tick, and so does everything their sender does after them.
 - `Results` then sends what changed at once: blocks, the block acknowledgement (in that order), the open menu, and
@@ -85,8 +89,8 @@ over new land on 4 threads: 3 to 4 s out of 22 s, and up to 1.7 s at once. Now o
 - The client stands still in a missing chunk by itself, so nobody is put back. What it did send counts for `MoveAllowance`.
 - After 10 s, vanilla handles the packet and waits, as without Networked.
 
-Not covered: passengers walking on Sable's ships, and mods or blocks that look into a missing chunk. Vaults and trial spawners
-do that when they stand at the edge of one.
+Not covered: mods or blocks that look into a missing chunk. Vaults and trial spawners do that when they stand at the edge of
+one.
 
 ### Teleports and portals
 
@@ -99,24 +103,7 @@ when a portal needed a new exit.
   It also asks for the whole view at once, which vanilla only does when it handles the next movement.
 - `PortalExit` loads the other side while the player still stands in the portal, because vanilla has to look at blocks there
   before it knows where the player comes out. Other mods' portals work as before.
-- The dragon fight asks whether its chunks are loaded, but vanilla waited for them. `EndDragonFightMixin` only looks.
-
-### Mods that do world work in player ticks
-
-Waves looks for a shore near each player at certain world times, and the server waits for it, for up to 275 ms. World time
-stands still during extra player ticks, so `WavesEventHandlerMixin` skips the search there.
-
-### Moving ships (Sable, Create Aeronautics)
-
-Sable moves all ships once, at the start of a level's tick, and every player tick then moves its player along by the same
-step. With extra player ticks that step was repeated, and players slid off. `ShipMixin` counts the moves of a ship, and:
-
-- `ShipPassengerMixin` moves a player along once per move. A position the client sent after the move already contains it
-  (`ShipPassengerPacketMixin`).
-- `Results` does not send positions of entities on moving ships early, because they would jump by one step.
-- `ItemClaims` allows the ship's last step on top of the normal reach.
-- The blocks of a ship are stored elsewhere, and Sable reports their changes to the chunk directly. So Networked listens in
-  `ChunkHolder.blockChanged`, not in `ServerChunkCache`. Otherwise the acknowledgement went out before the block.
+- The dragon fight asks whether its chunks are loaded, but vanilla waited for them. `EnderDragonFightMixin` only looks.
 
 ### Mods that shorten timers
 
@@ -235,8 +222,8 @@ made in the meantime. `MotionPath` spreads it over the time it really took, or t
 The price: at 5 TPS mobs and players are seen up to 0.6 s late instead of 0.15 to 0.6 s. For mobs this is as many blocks as on
 a healthy server, because they are slow too.
 
-This changes only what is shown, in `LivingEntity.lerpTo`. Left as in vanilla: items, arrows, boats, minecarts, passengers, and
-everything on Sable's ships. Sable sends those places as places on the ship, which are very far away, so they are easy to tell.
+This changes only what is shown, in `InterpolationHandler`, where vanilla does the same for each entity. Left as in vanilla: items,
+arrows, boats, minecarts and passengers.
 
 ## Changing the protocol
 

@@ -1,5 +1,5 @@
 plugins {
-    id 'net.neoforged.moddev' version '2.0.151' apply false
+    id 'net.neoforged.moddev' version '2.0.152' apply false
 }
 
 subprojects {
@@ -9,30 +9,15 @@ subprojects {
     version = mod_version
     group = mod_group_id
     base.archivesName = "networked-${project.name}-${minecraft_version}"
-    java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+    java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
     neoForge {
         version = project.neo_version
-        parchment {
-            mappingsVersion = project.parchment_mappings_version
-            minecraftVersion = project.parchment_minecraft_version
-        }
     }
 
     repositories {
         mavenCentral()
-        // Only to compile against. Neither mod is needed to run Networked.
-        exclusiveContent {
-            forRepository { maven { url = 'https://maven.ryanhcode.dev/releases' } }
-            filter { includeGroupByRegex 'dev\\.ryanhcode\\..*' }
-        }
     }
-
-    // For ships, as in Create Aeronautics.
-    ext.sable = [
-        "dev.ryanhcode.sable:sable-common-${minecraft_version}:${sable_version}",
-        "dev.ryanhcode.sable-companion:sable-companion-common-${minecraft_version}:${sable_companion_version}"
-    ]
 
     dependencies {
         testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'

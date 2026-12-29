@@ -28,7 +28,7 @@ public final class NetworkedCommand {
 
     public static void register(RegisterCommandsEvent event) {
         LiteralArgumentBuilder<CommandSourceStack> command = Commands.literal("networked")
-                .requires(source -> source.hasPermission(Commands.LEVEL_ADMINS))
+                .requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
                 .then(Commands.literal("status").executes(NetworkedCommand::showStatus));
 
         if (ServerConfig.DEV_TOOLS.get()) {

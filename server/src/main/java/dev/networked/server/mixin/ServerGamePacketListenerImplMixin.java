@@ -81,7 +81,7 @@ abstract class ServerGamePacketListenerImplMixin implements PlayerTicks.Owner {
         return this.networked$arrival;
     }
 
-    @WrapWithCondition(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;doTick()V"))
+    @WrapWithCondition(method = "tickPlayer", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;doTick()V"))
     private boolean networked$canTick(ServerPlayer player) {
         return this.networked$arrival.isOver(player);
     }
@@ -104,7 +104,7 @@ abstract class ServerGamePacketListenerImplMixin implements PlayerTicks.Owner {
         this.networked$moveAllowance.onVanillaTick(System.nanoTime());
 
         if (this.networked$sight.onTick()) {
-            this.player.serverLevel().getChunkSource().move(this.player);
+            this.player.level().getChunkSource().move(this.player);
         }
     }
 
@@ -138,7 +138,7 @@ abstract class ServerGamePacketListenerImplMixin implements PlayerTicks.Owner {
         }
 
         long now = System.nanoTime();
-        long nanosPerTick = this.player.server.tickRateManager().nanosecondsPerTick();
+        long nanosPerTick = this.player.level().tickRateManager().nanosecondsPerTick();
         int ticksFrozen = this.networked$moveAllowance.ticks(now, nanosPerTick);
         int ticksHeld = this.networked$heldPackets.ticksHeld(now, nanosPerTick);
 

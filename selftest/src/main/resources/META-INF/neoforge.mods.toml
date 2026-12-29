@@ -6,3 +6,6 @@ license="MIT"
 modId="networkedselftest"
 version="1"
 displayName="Networked self-test"
+
+[[mixins]]
+config="networked_selftest.mixins.json"

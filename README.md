@@ -5,7 +5,7 @@
 A NeoForge mod that makes a slow server feel normal to play on, including for actions from other mods. It does not raise
 the TPS, but players no longer have to wait for the next tick. The server keeps the final say.
 
-**Minecraft 1.21.1 · NeoForge 21.1.268 or later · [MIT license](LICENSE) · [Discord](https://discord.gg/34NChFBPzA)**
+**Minecraft 26.1.2 · NeoForge 26.1.2.71 or later · [MIT license](LICENSE) · [Discord](https://discord.gg/34NChFBPzA)**
 
 ## What it does
 
@@ -75,7 +75,7 @@ Operators can use `/networked status` to see how much of the server's time Netwo
 
 ## Building
 
-You need Git and a Java 21 JDK. Gradle downloads the rest, including Minecraft and NeoForge.
+You need Git and a Java 25 JDK. Gradle downloads the rest, including Minecraft and NeoForge.
 
 ```sh
 git clone https://github.com/Margoovian/Networked.git
@@ -85,7 +85,7 @@ cd Networked
 
 On Windows, use `.\gradlew` in PowerShell. To work in an IDE, open the folder as a Gradle project.
 
-The jars end up in `server/build/libs` and `client/build/libs`, named like `networked-server-1.21.1-0.4.0.jar`. Each already
+The jars end up in `server/build/libs` and `client/build/libs`, named like `networked-server-26.1.2-0.4.0.jar`. Each already
 contains the `common` module.
 
 ## Releasing
@@ -126,7 +126,7 @@ To test together with other mods or on a dedicated server, see [docs/COMPATIBILI
 
 ### Trying it by hand
 
-There is no Gradle task for simply playing. Put both jars in the `mods` folder of a NeoForge 1.21.1 instance, set `devTools`
+There is no Gradle task for simply playing. Put both jars in the `mods` folder of a NeoForge 26.1.2 instance, set `devTools`
 to true in the server config and restart the world. Operators can then use:
 
 | Command | What it does |

@@ -36,19 +36,24 @@ import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
+import net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket;
 import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+import net.minecraft.network.protocol.game.ClientboundSetPlayerInventoryPacket;
 import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
 import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.network.ConfigSync;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
 
 /**
@@ -97,19 +102,21 @@ final class MockClient {
 
         this.channel = new EmbeddedChannel(this.connection);
         this.channel.pipeline().addFirst(new Recorder());
-        negotiate(this.connection);
+        negotiate(level.getServer(), this.connection, cookie);
 
         level.getServer().getPlayerList().placeNewPlayer(this.connection, this.player, cookie);
+        this.player.connection.markClientLoaded();
         this.player.setGameMode(GameType.SURVIVAL);
         this.teleport(position);
     }
 
     /**
      * Pretends that the client has every mod the server has. Otherwise {@code hasChannel} is false, and mods that expect
-     * their client half fail when the player joins.
+     * their client half fail when the player joins. NeoForge insists that such a client was sent the configs.
      */
-    static void negotiate(Connection connection) {
+    static void negotiate(MinecraftServer server, Connection connection, CommonListenerCookie cookie) {
         NetworkRegistry.configureMockConnection(connection);
+        ConfigSync.syncAllConfigs(new ServerConfigurationPacketListenerImpl(server, connection, cookie));
     }
 
     /** Moves the player from the server's side. The client confirms at once, so its own movement keeps working. */
@@ -122,7 +129,7 @@ final class MockClient {
                 .reduce((first, second) -> second);
 
         latestTeleport.ifPresent(packet -> {
-            ServerboundAcceptTeleportationPacket confirmation = new ServerboundAcceptTeleportationPacket(packet.getId());
+            ServerboundAcceptTeleportationPacket confirmation = new ServerboundAcceptTeleportationPacket(packet.id());
             this.player.connection.handleAcceptTeleportPacket(confirmation);
         });
     }
@@ -140,7 +147,7 @@ final class MockClient {
 
     /** The same, but it still remembers what it is sent, and does not answer when the server moves it. */
     void letServerTick() {
-        List<Connection> connections = this.player.server.getConnection().getConnections();
+        List<Connection> connections = this.player.level().getServer().getConnection().getConnections();
 
         synchronized (connections) {
             connections.add(this.connection);
@@ -167,7 +174,7 @@ final class MockClient {
 
     /** Walks there in one packet. As in a real server, the packet waits for the server thread. */
     void sendMove(Vec3 position) {
-        this.send(new ServerboundMovePlayerPacket.Pos(position.x, position.y, position.z, true));
+        this.send(new ServerboundMovePlayerPacket.Pos(position.x, position.y, position.z, true, false));
     }
 
     /** Returns the claim's id without waiting for anything. */
@@ -181,7 +188,7 @@ final class MockClient {
         try {
             this.networkThread.submit(() -> {}).get(ANSWER_TIMEOUT_NANOS, TimeUnit.NANOSECONDS);
         } catch (Exception exception) {
-            throw new GameTestAssertException("The network thread is stuck: " + exception);
+            throw failure("The network thread is stuck: " + exception);
         }
     }
 
@@ -193,7 +200,7 @@ final class MockClient {
         this.awaitNetwork();
 
         for (int i = 0; i < SAFE_POINTS; i++) {
-            PlayerLane.safePoint(this.player.serverLevel());
+            PlayerLane.safePoint(this.player.level());
         }
     }
 
@@ -231,7 +238,7 @@ final class MockClient {
 
         while (this.answers().isEmpty()) {
             if (System.nanoTime() > deadline) {
-                throw new GameTestAssertException("The claim was not answered while the server thread was busy");
+                throw failure("The claim was not answered while the server thread was busy");
             }
 
             Thread.onSpinWait();
@@ -250,7 +257,7 @@ final class MockClient {
         List<ClaimStatus> answers = this.answers();
 
         if (answers.isEmpty() || !answers.getLast().isFinal()) {
-            throw new GameTestAssertException("The claim never ended. Answers: " + answers);
+            throw failure("The claim never ended. Answers: " + answers);
         }
 
         return answers.getLast();
@@ -278,28 +285,24 @@ final class MockClient {
 
     /** Updates the slots, numbered as in the inventory menu, the way a real client would. Ignores other packets and menus. */
     private static void applyInventoryPacket(Object packet, Map<Integer, ItemStack> knownSlots) {
-        if (packet instanceof ClientboundContainerSetContentPacket content && content.getContainerId() == INVENTORY_MENU) {
-            List<ItemStack> items = content.getItems();
+        if (packet instanceof ClientboundContainerSetContentPacket content && content.containerId() == INVENTORY_MENU) {
+            List<ItemStack> items = content.items();
 
             for (int slot = 0; slot < items.size(); slot++) {
                 knownSlots.put(slot, items.get(slot));
             }
-        } else if (packet instanceof ClientboundContainerSetSlotPacket update) {
+        } else if (packet instanceof ClientboundContainerSetSlotPacket update && update.getContainerId() == INVENTORY_MENU) {
+            knownSlots.put(update.getSlot(), update.getItem());
+        } else if (packet instanceof ClientboundSetPlayerInventoryPacket update) {
             applySlotUpdate(update, knownSlots);
         }
     }
 
-    private static void applySlotUpdate(ClientboundContainerSetSlotPacket update, Map<Integer, ItemStack> knownSlots) {
-        int container = update.getContainerId();
-        int slot = update.getSlot();
-
-        if (container == INVENTORY_MENU) {
-            knownSlots.put(slot, update.getItem());
-        } else if (container == ClientboundContainerSetSlotPacket.PLAYER_INVENTORY) {
-            // This form numbers the hotbar from 0. The inventory menu numbers it from 36.
-            int menuSlot = slot < HOTBAR_SIZE ? slot + HOTBAR_START_IN_MENU : slot;
-            knownSlots.put(menuSlot, update.getItem());
-        }
+    /** This packet numbers the hotbar from 0. The inventory menu numbers it from 36. */
+    private static void applySlotUpdate(ClientboundSetPlayerInventoryPacket update, Map<Integer, ItemStack> knownSlots) {
+        int slot = update.slot();
+        int menuSlot = slot < HOTBAR_SIZE ? slot + HOTBAR_START_IN_MENU : slot;
+        knownSlots.put(menuSlot, update.contents());
     }
 
     private List<ClaimResultPayload> results() {
@@ -313,6 +316,11 @@ final class MockClient {
     private Packet<?> nextClaim(ItemEntity item) {
         this.lastClaimId++;
         return new ServerboundCustomPayloadPacket(new ClaimItemPayload(this.lastClaimId, item.getId()));
+    }
+
+    private static GameTestAssertException failure(String message) {
+        // Only the test itself knows which of its ticks this is.
+        return new GameTestAssertException(Component.literal(message), 0);
     }
 
     void send(Packet<?> packet) {
@@ -351,9 +359,9 @@ final class MockClient {
         }
 
         private void acceptBeingSentBack(ClientboundPlayerPositionPacket packet) {
-            MockClient.this.sentBackTo = new Vec3(packet.getX(), packet.getY(), packet.getZ());
+            MockClient.this.sentBackTo = packet.change().position();
             MockClient.this.timesSentBack.incrementAndGet();
-            MockClient.this.send(new ServerboundAcceptTeleportationPacket(packet.getId()));
+            MockClient.this.send(new ServerboundAcceptTeleportationPacket(packet.id()));
         }
 
         private void record(Object message) {
@@ -369,9 +377,11 @@ final class MockClient {
         private static boolean isInteresting(Object message) {
             return message instanceof ClientboundContainerSetContentPacket
                     || message instanceof ClientboundContainerSetSlotPacket
+                    || message instanceof ClientboundSetPlayerInventoryPacket
                     || message instanceof ClientboundBlockUpdatePacket
                     || message instanceof ClientboundBlockChangedAckPacket
                     || message instanceof ClientboundMoveEntityPacket
+                    || message instanceof ClientboundEntityPositionSyncPacket
                     || message instanceof ClientboundTeleportEntityPacket
                     || message instanceof ClientboundPlayerPositionPacket;
         }

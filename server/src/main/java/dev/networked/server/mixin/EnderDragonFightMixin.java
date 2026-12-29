@@ -6,13 +6,13 @@ import dev.networked.server.ServerConfig;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
-import net.minecraft.world.level.dimension.end.EndDragonFight;
+import net.minecraft.world.level.dimension.end.EnderDragonFight;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /** The dragon fight only asks whether its chunks are loaded, but vanilla waits until they are when somebody enters the End. */
-@Mixin(EndDragonFight.class)
-abstract class EndDragonFightMixin {
+@Mixin(EnderDragonFight.class)
+abstract class EnderDragonFightMixin {
     @WrapOperation(
             method = "isArenaLoaded",
             at = @At(

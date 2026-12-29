@@ -4,7 +4,7 @@ import io.netty.buffer.ByteBuf;
 import java.util.function.Consumer;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
@@ -12,7 +12,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 record EchoPayload() implements CustomPacketPayload {
     static final EchoPayload INSTANCE = new EchoPayload();
 
-    private static final Type<EchoPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("networkedselftest", "echo"));
+    private static final Type<EchoPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("networkedselftest", "echo"));
     private static final StreamCodec<ByteBuf, EchoPayload> CODEC = StreamCodec.unit(INSTANCE);
 
     /** Client thread. */
@@ -31,13 +31,7 @@ record EchoPayload() implements CustomPacketPayload {
 
         registrar.playToClient(StageReport.TYPE, StageReport.CODEC, (payload, context) -> onReport.accept(payload));
 
-        registrar.playBidirectional(TYPE, CODEC, (payload, context) -> {
-            if (context.flow().isServerbound()) {
-                context.reply(INSTANCE);
-            } else {
-                answered = true;
-            }
-        });
+        registrar.playBidirectional(TYPE, CODEC, (payload, context) -> context.reply(INSTANCE), (payload, context) -> answered = true);
     }
 
     @Override

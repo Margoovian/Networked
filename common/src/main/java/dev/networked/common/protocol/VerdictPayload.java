@@ -5,13 +5,13 @@ import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Tells a client what became of one predicted action. The id is vanilla's prediction sequence number. */
 public record VerdictPayload(int actionId, Verdict verdict) implements CustomPacketPayload {
-    private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(NetworkedCommon.MOD_ID, "verdict");
+    private static final Identifier ID = Identifier.fromNamespaceAndPath(NetworkedCommon.MOD_ID, "verdict");
 
     public static final Type<VerdictPayload> TYPE = new Type<>(ID);
 

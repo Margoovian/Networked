@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
@@ -25,15 +24,11 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Server-side mining rules. Dirt takes 15 ticks (750 ms) by hand.
  * The test server ticks as fast as it can, so these tests measure real time rather than ticks.
  */
-@GameTestHolder("networkedselftest")
-@PrefixGameTestTemplate(false)
 public final class MiningGameTests {
     private static final long NANOS_PER_MILLI = 1_000_000L;
     private static final long TICK_MILLIS = 50;
@@ -54,7 +49,7 @@ public final class MiningGameTests {
     private static final BlockPos FLOOR = new BlockPos(4, 1, 2);
 
     /** What a lag spike does: both packets arrived on time but are handled in the same tick. */
-    @GameTest(template = "empty", batch = "realtime")
+    @GameTest(batch = "realtime")
     public static void lateHandlingStillBreaksTheBlock(GameTestHelper helper) {
         ServerPlayer player = playerWithDirt(helper);
         long now = System.nanoTime();
@@ -67,7 +62,7 @@ public final class MiningGameTests {
     }
 
     /** The same packets without the mod's timing. Proves the test above is testing something. */
-    @GameTest(template = "empty", batch = "vanilla")
+    @GameTest(batch = "vanilla")
     public static void vanillaRefusesLateHandling(GameTestHelper helper) {
         ServerConfig.REAL_TIME_MINING.set(false);
 
@@ -87,7 +82,7 @@ public final class MiningGameTests {
     }
 
     /** A cheating client claims three blocks at once. Judged by packet times alone, each takes its full time in turn. */
-    @GameTest(template = "empty", batch = "realtime")
+    @GameTest(batch = "realtime")
     public static void claimedDigsAreNotParallel(GameTestHelper helper) {
         ServerPlayer player = playerWithDirt(helper);
         long start = System.nanoTime() - LONG_AGO_NANOS;
@@ -114,7 +109,7 @@ public final class MiningGameTests {
      * The same in real time, without further packets. The server may stall for seconds while it creates test worlds, so
      * this checks that each block breaks in the first tick that begins after it is due, however late that tick is.
      */
-    @GameTest(template = "empty", batch = "realtime", timeoutTicks = NO_TICK_LIMIT)
+    @GameTest(batch = "realtime", timeoutTicks = NO_TICK_LIMIT)
     public static void pendingBlocksBreakWhenDue(GameTestHelper helper) {
         ServerPlayer player = playerWithDirt(helper);
         long[] start = new long[1];
@@ -157,7 +152,7 @@ public final class MiningGameTests {
     }
 
     /** Finishing a block in mid-air looks 5 times too early to the server. That must not hold up the next block. */
-    @GameTest(template = "empty", batch = "realtime")
+    @GameTest(batch = "realtime")
     public static void jumpingDoesNotDelayTheNextBlock(GameTestHelper helper) {
         ServerPlayer player = playerWithDirt(helper);
         long firstStart = System.nanoTime() - LONG_AGO_NANOS;
@@ -177,7 +172,7 @@ public final class MiningGameTests {
     }
 
     /** Switching to a worse tool for the next block must not slow down the pending one, and with it the next. */
-    @GameTest(template = "empty", batch = "realtime")
+    @GameTest(batch = "realtime")
     public static void switchingToolsDoesNotDelayTheNextBlock(GameTestHelper helper) {
         ServerPlayer player = playerWithDirt(helper);
         helper.setBlock(FIRST, Blocks.STONE);
@@ -190,7 +185,7 @@ public final class MiningGameTests {
         helper.assertBlockPresent(Blocks.STONE, FIRST);
 
         // An empty slot. By hand, the stone would need 150 ticks.
-        player.getInventory().selected = 1;
+        player.getInventory().setSelectedSlot(1);
         dig(helper, player, SECOND, secondStart, secondStart + DIRT_MILLIS * NANOS_PER_MILLI);
 
         helper.assertBlockPresent(Blocks.AIR, FIRST);
@@ -200,7 +195,7 @@ public final class MiningGameTests {
     }
 
     /** A block that is nowhere near finished is left to vanilla, and does not hold up the next one. */
-    @GameTest(template = "empty", batch = "realtime")
+    @GameTest(batch = "realtime")
     public static void hopelessDigDoesNotDelayTheNextBlock(GameTestHelper helper) {
         ServerPlayer player = playerWithDirt(helper);
         helper.setBlock(FIRST, Blocks.OBSIDIAN);
@@ -216,7 +211,7 @@ public final class MiningGameTests {
     }
 
     /** Dropping an item uses the same packet type. Its time must not be used for a dig that another mod starts. */
-    @GameTest(template = "empty", batch = "realtime")
+    @GameTest(batch = "realtime")
     public static void otherActionsDoNotBackdateDigs(GameTestHelper helper) {
         ServerPlayer player = playerWithDirt(helper);
 
@@ -230,7 +225,7 @@ public final class MiningGameTests {
     }
 
     /** Machines that mine with a fake player tick it themselves, at their own speed. */
-    @GameTest(template = "empty", batch = "realtime")
+    @GameTest(batch = "realtime")
     public static void fakePlayersMineAsInVanilla(GameTestHelper helper) {
         leave(playerWithDirt(helper));
         FakePlayer player = FakePlayerFactory.getMinecraft(helper.getLevel());
@@ -249,7 +244,7 @@ public final class MiningGameTests {
     }
 
     /** Vanilla's tick count and the clock are unrelated numbers, so switching must not look like time passing. */
-    @GameTest(template = "empty", batch = "vanilla")
+    @GameTest(batch = "vanilla")
     public static void enablingMidDigDoesNotFinishIt(GameTestHelper helper) {
         ServerPlayer player = playerWithDirt(helper);
         long now = System.nanoTime();
@@ -270,7 +265,7 @@ public final class MiningGameTests {
     }
 
     /** Blocks that are already waiting when the feature is switched off still get finished. */
-    @GameTest(template = "empty", batch = "vanilla")
+    @GameTest(batch = "vanilla")
     public static void disablingKeepsPendingBlocks(GameTestHelper helper) {
         ServerPlayer player = playerWithDirt(helper);
         long start = System.nanoTime() - LONG_AGO_NANOS;
@@ -292,7 +287,7 @@ public final class MiningGameTests {
     }
 
     /** Someone swaps the block while it is waiting. The new block must survive. */
-    @GameTest(template = "empty", batch = "realtime", timeoutTicks = NO_TICK_LIMIT)
+    @GameTest(batch = "realtime", timeoutTicks = NO_TICK_LIMIT)
     public static void replacedBlockIsNotBroken(GameTestHelper helper) {
         ServerPlayer player = playerWithDirt(helper);
         long start = System.nanoTime();
@@ -349,9 +344,10 @@ public final class MiningGameTests {
         // The channel attaches itself to the connection, which has none otherwise.
         Connection connection = new Connection(PacketFlow.SERVERBOUND);
         new EmbeddedChannel(connection);
-        MockClient.negotiate(connection);
+        MockClient.negotiate(server, connection, cookie);
 
         server.getPlayerList().placeNewPlayer(connection, player, cookie);
+        player.connection.markClientLoaded();
         player.setGameMode(GameType.SURVIVAL);
         standOnFloor(helper, player);
 
@@ -360,11 +356,11 @@ public final class MiningGameTests {
 
     private static void standOnFloor(GameTestHelper helper, ServerPlayer player) {
         BlockPos feet = helper.absolutePos(FLOOR.above());
-        player.moveTo(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5);
+        player.snapTo(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5);
         player.setOnGround(true);
     }
 
     private static void leave(ServerPlayer player) {
-        player.server.getPlayerList().remove(player);
+        player.level().getServer().getPlayerList().remove(player);
     }
 }

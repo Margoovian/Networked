@@ -11,7 +11,6 @@ import java.util.Random;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestSequence;
 import net.minecraft.network.protocol.Packet;
@@ -38,12 +37,8 @@ import net.neoforged.fml.util.ObfuscationReflectionHelper;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /** Players acting in the middle of a tick. Tests run during the tick, so what vanilla would do cannot happen yet. */
-@GameTestHolder("networkedselftest")
-@PrefixGameTestTemplate(false)
 public final class LaneGameTests {
     private static final BlockPos LEVER = new BlockPos(4, 2, 4);
 
@@ -66,7 +61,7 @@ public final class LaneGameTests {
     private static final int STRESS_TICKS = 200;
     private static final int STRESS_ACTIONS_PER_TICK = 6;
 
-    @GameTest(template = "empty", batch = "lane")
+    @GameTest(batch = "lane")
     public static void actionHappensDuringTheTick(GameTestHelper helper) {
         MockClient client = playerAtLever(helper);
 
@@ -96,7 +91,7 @@ public final class LaneGameTests {
     }
 
     /** What a player does after a command may depend on it. */
-    @GameTest(template = "empty", batch = "lane")
+    @GameTest(batch = "lane")
     public static void nothingOvertakesACommand(GameTestHelper helper) {
         MockClient client = playerAtLever(helper);
 
@@ -118,7 +113,7 @@ public final class LaneGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "empty", batch = "laneoff")
+    @GameTest(batch = "laneoff")
     public static void switchedOffMeansVanilla(GameTestHelper helper) {
         MockClient client = playerAtLever(helper);
 
@@ -146,7 +141,7 @@ public final class LaneGameTests {
     }
 
     /** A client that sends more than the server can handle must not keep the tick from ending. */
-    @GameTest(template = "empty", batch = "laneflood")
+    @GameTest(batch = "laneflood")
     public static void floodDoesNotHoldUpTheTick(GameTestHelper helper) {
         MockClient client = playerAtLever(helper);
         int[] handled = new int[1];
@@ -180,7 +175,7 @@ public final class LaneGameTests {
     }
 
     /** Sending results costs more than most packets, so nobody gets them at once without limit. */
-    @GameTest(template = "empty", batch = "laneresults")
+    @GameTest(batch = "laneresults")
     public static void instantResultsAreLimited(GameTestHelper helper) {
         MockClient client = playerAtLever(helper);
         int[] handled = new int[1];
@@ -218,7 +213,7 @@ public final class LaneGameTests {
     }
 
     /** Vanilla disconnects a player whose tick fails. The extra ticks must not stop the server instead. */
-    @GameTest(template = "empty", batch = "lanefailure")
+    @GameTest(batch = "lanefailure")
     public static void failingExtraTickOnlyKicksThatPlayer(GameTestHelper helper) {
         MockClient client = playerAtLever(helper);
         client.letServerTick();
@@ -255,7 +250,7 @@ public final class LaneGameTests {
                 })
                 .thenIdle(3)
                 .thenExecute(() -> {
-                    boolean isListed = client.player.server.getPlayerList().getPlayers().contains(client.player);
+                    boolean isListed = client.player.level().getServer().getPlayerList().getPlayers().contains(client.player);
                     client.leave();
                     helper.assertTrue(!isListed, "The player is still in the world");
                 })
@@ -263,7 +258,7 @@ public final class LaneGameTests {
     }
 
     /** When there is too little time for everyone's extra ticks, the players have to share it. */
-    @GameTest(template = "empty", batch = "lanefairness")
+    @GameTest(batch = "lanefairness")
     public static void extraTicksAreShared(GameTestHelper helper) {
         MockClient one = playerAtLever(helper);
         MockClient other = new MockClient(helper.getLevel(), "other", helper.absoluteVec(new Vec3(5.5, 2, 2.5)));
@@ -308,7 +303,7 @@ public final class LaneGameTests {
     }
 
     /** No tick passes for the cow in this test, as in one very slow tick. */
-    @GameTest(template = "empty", batch = "laneslow")
+    @GameTest(batch = "laneslow")
     public static void mobsCanBeHitAgainAfterHalfASecond(GameTestHelper helper) throws InterruptedException {
         MockClient client = playerAtLever(helper);
         LivingEntity cow = helper.spawnWithNoFreeWill(EntityType.COW, 6, 2, 6);
@@ -332,7 +327,7 @@ public final class LaneGameTests {
      * Four players throw, claim and click at random while mobs, hoppers and chests tick, and the lane works between all of
      * them. No item may be lost or doubled.
      */
-    @GameTest(template = "empty", batch = "lanestress", timeoutTicks = 400)
+    @GameTest(batch = "lanestress", timeoutTicks = 400)
     public static void nothingIsLostUnderStress(GameTestHelper helper) {
         layFloor(helper);
         List<BlockPos> hoppers = List.of(new BlockPos(2, 2, 6), new BlockPos(6, 2, 6), new BlockPos(4, 2, 1));
@@ -427,12 +422,13 @@ public final class LaneGameTests {
         return packet instanceof ClientboundBlockChangedAckPacket;
     }
 
+    /** The block may come twice: vanilla repeats it to whoever used it. */
     private static boolean isBlockThenAck(List<Object> answers, int sequence) {
-        if (answers.size() != 2) {
+        if (answers.size() < 2) {
             return false;
         }
 
-        boolean blockIsFirst = answers.getFirst() instanceof ClientboundBlockUpdatePacket;
+        boolean blockIsFirst = answers.subList(0, answers.size() - 1).stream().allMatch(ClientboundBlockUpdatePacket.class::isInstance);
         boolean ackIsLast = answers.getLast() instanceof ClientboundBlockChangedAckPacket ack && ack.sequence() == sequence;
         return blockIsFirst && ackIsLast;
     }
@@ -514,7 +510,7 @@ public final class LaneGameTests {
         int stored = 0;
 
         for (BlockPos position : hoppers) {
-            BaseContainerBlockEntity hopper = helper.getBlockEntity(position);
+            BaseContainerBlockEntity hopper = helper.getBlockEntity(position, BaseContainerBlockEntity.class);
             stored += hopper.countItem(Items.DIRT);
         }
 

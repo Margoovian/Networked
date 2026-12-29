@@ -15,24 +15,16 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.server.IntegratedServer;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.Difficulty;
+import net.minecraft.util.TriState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.GameRules;
-import net.minecraft.world.level.GameType;
-import net.minecraft.world.level.LevelSettings;
-import net.minecraft.world.level.WorldDataConfiguration;
-import net.minecraft.world.level.levelgen.WorldOptions;
-import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -142,7 +134,7 @@ final class RaceHost {
 
         if (!this.worldRequested && RaceProcess.atTitle(minecraft)) {
             this.worldRequested = true;
-            createWorld(minecraft);
+            TestWorld.create(minecraft, "race");
         }
 
         IntegratedServer server = minecraft.getSingleplayerServer();
@@ -157,28 +149,6 @@ final class RaceHost {
             this.portOpened = true;
             server.execute(() -> openPort(server));
         }
-    }
-
-    private static void createWorld(Minecraft minecraft) {
-        String folder = "race-" + System.currentTimeMillis();
-        GameRules rules = new GameRules();
-        rules.getRule(GameRules.RULE_DOMOBSPAWNING).set(false, null);
-
-        LevelSettings settings = new LevelSettings(
-                "Networked race",
-                GameType.SURVIVAL,
-                false,
-                Difficulty.PEACEFUL,
-                true,
-                rules,
-                WorldDataConfiguration.DEFAULT);
-
-        minecraft.createWorldOpenFlows().createFreshLevel(
-                folder,
-                settings,
-                new WorldOptions(0L, false, false),
-                registries -> registries.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT).createWorldDimensions(),
-                minecraft.screen);
     }
 
     /**
@@ -240,7 +210,7 @@ final class RaceHost {
 
     private void identifyPlayers(MinecraftServer server) {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (server.isSingleplayerOwner(player.getGameProfile())) {
+            if (server.isSingleplayerOwner(player.nameAndId())) {
                 this.host = player;
             } else {
                 this.guest = player;
@@ -585,6 +555,6 @@ final class RaceHost {
     }
 
     private static String name(ServerPlayer player) {
-        return player.getGameProfile().getName();
+        return player.getGameProfile().name();
     }
 }

@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.networked.server.clock.ServerClocks;
 import dev.networked.server.lane.PlayerTime;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -34,19 +35,19 @@ abstract class LivingEntityMixin extends Entity {
     }
 
     /** A player's protection and shield cooldown count in the player's own time, whoever attacks. */
-    @WrapMethod(method = "hurt")
-    private boolean networked$hurtInPlayerTime(DamageSource source, float amount, Operation<Boolean> hurt) {
+    @WrapMethod(method = "hurtServer")
+    private boolean networked$hurtInPlayerTime(ServerLevel level, DamageSource source, float amount, Operation<Boolean> hurt) {
         if (!((Object) this instanceof ServerPlayer)) {
-            return hurt.call(source, amount);
+            return hurt.call(level, source, amount);
         }
 
         boolean[] result = new boolean[1];
-        PlayerTime.run(() -> result[0] = hurt.call(source, amount));
+        PlayerTime.run(() -> result[0] = hurt.call(level, source, amount));
         return result[0];
     }
 
-    @Inject(method = "hurt", at = @At("HEAD"))
-    private void networked$shortenProtection(DamageSource source, float amount, CallbackInfoReturnable<Boolean> callback) {
+    @Inject(method = "hurtServer", at = @At("HEAD"))
+    private void networked$shortenProtection(ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> callback) {
         if (this.networked$protected && source.getEntity() instanceof ServerPlayer && PlayerTime.isOn()) {
             int now = ServerClocks.ticksAt(System.nanoTime());
             int ticksLeft = Math.max(this.networked$protectedUntil - now, 0);
@@ -55,9 +56,9 @@ abstract class LivingEntityMixin extends Entity {
     }
 
     @Inject(
-            method = "hurt",
+            method = "hurtServer",
             at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/LivingEntity;invulnerableTime:I", opcode = Opcodes.PUTFIELD, shift = At.Shift.AFTER))
-    private void networked$startProtection(DamageSource source, float amount, CallbackInfoReturnable<Boolean> callback) {
+    private void networked$startProtection(ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> callback) {
         int now = ServerClocks.ticksAt(System.nanoTime());
         this.networked$protected = true;
         this.networked$protectedUntil = now + this.invulnerableTime;

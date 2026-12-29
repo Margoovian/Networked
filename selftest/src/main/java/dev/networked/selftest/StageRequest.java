@@ -4,7 +4,7 @@ import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** What the {@link ActionTest} asks of the {@link ActionStage}. */
 record StageRequest(int kind, int value, boolean flag) implements CustomPacketPayload {
@@ -18,7 +18,7 @@ record StageRequest(int kind, int value, boolean flag) implements CustomPacketPa
     static final int DROP_ITEM = 3;
     static final int COUNT_TICKS = 4;
 
-    static final Type<StageRequest> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("networkedselftest", "request"));
+    static final Type<StageRequest> TYPE = new Type<>(Identifier.fromNamespaceAndPath("networkedselftest", "request"));
     static final StreamCodec<ByteBuf, StageRequest> CODEC = StreamCodec.composite(
             ByteBufCodecs.VAR_INT, StageRequest::kind,
             ByteBufCodecs.VAR_INT, StageRequest::value,

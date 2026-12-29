@@ -24,27 +24,19 @@ import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.GameRules;
-import net.minecraft.world.level.GameType;
-import net.minecraft.world.level.LevelSettings;
-import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.block.LeverBlock;
-import net.minecraft.world.level.levelgen.WorldOptions;
-import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Does many unrelated things in a real client on a slow server. Nothing in Networked knows about any of them, so this shows
@@ -118,7 +110,8 @@ final class ActionTest {
 
     private static final Runnable NOTHING = () -> {};
 
-    private final Minecraft minecraft = Minecraft.getInstance();
+    /** Does not exist yet when mods are loaded. */
+    private Minecraft minecraft;
 
     /** Every measured value, by what was measured and then by the name of the scenario. */
     private final Map<String, Map<String, List<Double>>> results = new LinkedHashMap<>();
@@ -166,6 +159,8 @@ final class ActionTest {
 
     @SubscribeEvent
     void onClientTick(ClientTickEvent.Post event) {
+        this.minecraft = Minecraft.getInstance();
+
         if (!this.started) {
             this.startFromTitle();
             return;
@@ -183,7 +178,7 @@ final class ActionTest {
 
         // Keeps the real mouse out.
         if (this.minecraft.screen == null) {
-            this.minecraft.setScreen(new ChatScreen(""));
+            this.minecraft.setScreen(new ChatScreen("", false));
         }
 
         long now = RaceProcess.now();
@@ -211,7 +206,7 @@ final class ActionTest {
             if (RaceProcess.atTitle(this.minecraft)) {
                 this.started = true;
                 RaceProcess.quiet(this.minecraft);
-                createWorld(this.minecraft);
+                TestWorld.create(this.minecraft, "actions");
             }
 
             return;
@@ -281,7 +276,7 @@ final class ActionTest {
     }
 
     private static void ask(int kind, int value, boolean flag) {
-        PacketDistributor.sendToServer(new StageRequest(kind, value, flag));
+        ClientPacketDistributor.sendToServer(new StageRequest(kind, value, flag));
     }
 
     /** Client thread. */
@@ -383,7 +378,7 @@ final class ActionTest {
     private void addEcho() {
         Runnable start = () -> {
             EchoPayload.answered = false;
-            PacketDistributor.sendToServer(EchoPayload.INSTANCE);
+            ClientPacketDistributor.sendToServer(EchoPayload.INSTANCE);
         };
         BooleanSupplier done = () -> EchoPayload.answered;
 
@@ -437,7 +432,7 @@ final class ActionTest {
     /** Like {@link ClientMiningTest}: whatever comes back is mined again. */
     private void addMining() {
         Runnable start = () -> {
-            this.minecraft.player.getInventory().selected = EMPTY_SLOT;
+            this.minecraft.player.getInventory().setSelectedSlot(EMPTY_SLOT);
             this.dirtGone = new boolean[DIRT.size()];
             this.allGoneSince = 0;
             this.reappeared = 0;
@@ -542,7 +537,7 @@ final class ActionTest {
         Runnable startFight = () -> {
             this.healthBefore = this.pig().getHealth();
             this.hits = 0;
-            this.minecraft.player.getInventory().selected = SWORD_SLOT;
+            this.minecraft.player.getInventory().setSelectedSlot(SWORD_SLOT);
             this.hit();
         };
         BooleanSupplier flinched = () -> this.pig().hurtTime > 0;
@@ -590,7 +585,7 @@ final class ActionTest {
     }
 
     private void use(int slot, BlockPos position) {
-        this.minecraft.player.getInventory().selected = slot;
+        this.minecraft.player.getInventory().setSelectedSlot(slot);
 
         Vec3 top = Vec3.atBottomCenterOf(position.above());
         BlockHitResult target = new BlockHitResult(top, Direction.UP, position, false);
@@ -598,7 +593,7 @@ final class ActionTest {
     }
 
     private void startUsing(int slot) {
-        this.minecraft.player.getInventory().selected = slot;
+        this.minecraft.player.getInventory().setSelectedSlot(slot);
         this.minecraft.gameMode.useItem(this.minecraft.player, InteractionHand.MAIN_HAND);
     }
 
@@ -734,26 +729,5 @@ final class ActionTest {
         }
 
         return String.format("%.0f (%.0f)", this.median(name, scenario), Collections.max(values));
-    }
-
-    private static void createWorld(Minecraft minecraft) {
-        GameRules rules = new GameRules();
-        rules.getRule(GameRules.RULE_DOMOBSPAWNING).set(false, null);
-
-        LevelSettings settings = new LevelSettings(
-                "Networked actions",
-                GameType.SURVIVAL,
-                false,
-                Difficulty.PEACEFUL,
-                true,
-                rules,
-                WorldDataConfiguration.DEFAULT);
-
-        minecraft.createWorldOpenFlows().createFreshLevel(
-                "actions-" + System.currentTimeMillis(),
-                settings,
-                new WorldOptions(0L, false, false),
-                registries -> registries.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT).createWorldDimensions(),
-                minecraft.screen);
     }
 }

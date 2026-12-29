@@ -24,7 +24,7 @@ jobs:
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
 
       # The jars get their version from the tag, so they always match the release.
       # NeoForge does not load a mod whose version does not start with a number.

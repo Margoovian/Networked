@@ -18,13 +18,12 @@ import dev.networked.common.protocol.ClaimResultPayload;
 import dev.networked.common.protocol.ClaimStatus;
 import dev.networked.server.ServerConfig;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
-import net.minecraft.gametest.framework.AfterBatch;
-import net.minecraft.gametest.framework.BeforeBatch;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestSequence;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.TriState;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
@@ -33,10 +32,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Item claims, tested only from the outside: packets in, packets and world changes out.
@@ -44,10 +40,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>Test code runs inside a server tick, so nothing queued for the server thread can happen until it returns. That
  * stands in for a slow tick: whatever arrives while a test is still running was not waiting for the tick loop.
  */
-@GameTestHolder("networkedselftest")
-@PrefixGameTestTemplate(false)
 public final class ClaimGameTests {
-    private static final String VANILLA = "claims_vanilla";
+    static final String VANILLA = "claims_vanilla";
     private static final int ROUNDS = 200;
 
     /** Items look for others to merge with this often. */
@@ -56,7 +50,7 @@ public final class ClaimGameTests {
     // Slow ticks
 
     /** The client walks to the item and claims it in the middle of a slow tick. */
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void claimIsGrantedDuringASlowTick(GameTestHelper helper) {
         ClaimScene scene = new ClaimScene(helper, APPROACHING);
 
@@ -84,7 +78,7 @@ public final class ClaimGameTests {
     }
 
     /** The same without claims: nothing at all happens until the slow tick is over. */
-    @GameTest(template = "empty", batch = VANILLA)
+    @GameTest(batch = VANILLA)
     public static void vanillaMakesThePlayerWaitForTheTick(GameTestHelper helper) {
         ClaimScene scene = new ClaimScene(helper, APPROACHING);
 
@@ -111,7 +105,7 @@ public final class ClaimGameTests {
 
     // Two players
 
-    @GameTest(template = "empty", batch = "claims", timeoutTicks = ROUNDS * 20)
+    @GameTest(batch = "claims", timeoutTicks = ROUNDS * 20)
     public static void racingPlayersNeverBothGetTheItem(GameTestHelper helper) {
         ClaimScene scene = new ClaimScene(helper, WEST_OF_ITEM);
         int[] aliceWins = new int[1];
@@ -186,7 +180,7 @@ public final class ClaimGameTests {
     private static final Consumer<ClaimScene> HOPPER = scene -> {
         ServerLevel level = scene.helper.getLevel();
         scene.helper.setBlock(UNDER_ITEM, Blocks.HOPPER);
-        HopperBlockEntity hopper = scene.helper.getBlockEntity(UNDER_ITEM);
+        HopperBlockEntity hopper = scene.helper.getBlockEntity(UNDER_ITEM, HopperBlockEntity.class);
 
         HopperBlockEntity.suckInItems(level, hopper);
 
@@ -203,7 +197,7 @@ public final class ClaimGameTests {
         }
     };
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void rivalCannotTakeAClaimedItem(GameTestHelper helper) {
         cannotTakeClaimedItem(helper, scene -> {
             RIVAL.accept(scene);
@@ -213,27 +207,27 @@ public final class ClaimGameTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void hopperCannotTakeAClaimedItem(GameTestHelper helper) {
         cannotTakeClaimedItem(helper, HOPPER);
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void claimedItemDoesNotMerge(GameTestHelper helper) {
         cannotTakeClaimedItem(helper, BIGGER_STACK);
     }
 
-    @GameTest(template = "empty", batch = VANILLA)
+    @GameTest(batch = VANILLA)
     public static void vanillaRivalTakesTheItem(GameTestHelper helper) {
         takesUnclaimedItem(helper, RIVAL);
     }
 
-    @GameTest(template = "empty", batch = VANILLA)
+    @GameTest(batch = VANILLA)
     public static void vanillaHopperTakesTheItem(GameTestHelper helper) {
         takesUnclaimedItem(helper, HOPPER);
     }
 
-    @GameTest(template = "empty", batch = VANILLA)
+    @GameTest(batch = VANILLA)
     public static void vanillaItemMerges(GameTestHelper helper) {
         takesUnclaimedItem(helper, BIGGER_STACK);
     }
@@ -279,7 +273,7 @@ public final class ClaimGameTests {
 
     // Granted, but impossible to hand over
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void destroyedItemIsRevoked(GameTestHelper helper) {
         ClaimScene scene = new ClaimScene(helper, WEST_OF_ITEM);
 
@@ -301,32 +295,32 @@ public final class ClaimGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void fullInventoryIsRevoked(GameTestHelper helper) {
         revokedThenFreeForOthers(helper, scene -> ClaimScene.fillInventory(scene.alice));
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void teleportedClaimantIsRevoked(GameTestHelper helper) {
         revokedThenFreeForOthers(helper, scene -> scene.alice.teleport(helper.absoluteVec(CORNER)));
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void deadClaimantIsRevoked(GameTestHelper helper) {
-        revokedThenFreeForOthers(helper, scene -> scene.alice.player.kill());
+        revokedThenFreeForOthers(helper, scene -> scene.alice.player.kill(helper.getLevel()));
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void claimantInAnotherDimensionIsRevoked(GameTestHelper helper) {
         revokedThenFreeForOthers(helper, scene -> {
             Vec3 position = scene.alice.player.position();
             ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
 
-            scene.alice.player.teleportTo(nether, position.x, position.y, position.z, 0.0F, 0.0F);
+            scene.alice.player.teleportTo(nether, position.x, position.y, position.z, Set.of(), 0.0F, 0.0F, true);
         });
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void pickupRefusedByAnotherModIsRevoked(GameTestHelper helper) {
         ClaimScene scene = new ClaimScene(helper, WEST_OF_ITEM);
 
@@ -343,7 +337,7 @@ public final class ClaimGameTests {
     }
 
     /** The published copy of the world still shows the player next to the item, but the player has already left. */
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void claimantWhoWalkedAwayIsRevoked(GameTestHelper helper) {
         ClaimScene scene = new ClaimScene(helper, WEST_OF_ITEM);
 
@@ -367,7 +361,7 @@ public final class ClaimGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void disconnectedClaimantLeavesTheItem(GameTestHelper helper) {
         ClaimScene scene = new ClaimScene(helper, WEST_OF_ITEM);
 
@@ -393,7 +387,7 @@ public final class ClaimGameTests {
      * Vanilla takes what fits. The rest must stay in the world, and must not stay reserved. Either final status will do.
      * Vanilla neither fires the Post event nor sends the inventory in this case, so the mod has to send it.
      */
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void nearlyFullInventoryLosesNothing(GameTestHelper helper) {
         ClaimScene scene = new ClaimScene(helper, WEST_OF_ITEM);
 
@@ -453,7 +447,7 @@ public final class ClaimGameTests {
     // Refused at once
 
     /** Has its own batch, because a test that blocks the server would use up this item's pickup delay. */
-    @GameTest(template = "empty", batch = "claims_timing")
+    @GameTest(batch = "claims_timing")
     public static void pickupDelayIsMeasuredInRealTime(GameTestHelper helper) {
         ClaimScene scene = new ClaimScene(helper, WEST_OF_ITEM);
         scene.item.setDefaultPickUpDelay();
@@ -482,7 +476,7 @@ public final class ClaimGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void itemThatCanNeverBePickedUpIsNotGranted(GameTestHelper helper) {
         ClaimScene scene = new ClaimScene(helper, WEST_OF_ITEM);
         scene.item.setNeverPickUp();
@@ -499,7 +493,7 @@ public final class ClaimGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void itemOutOfReachIsDenied(GameTestHelper helper) {
         // Farther than any allowance for a slow tick.
         Vec3 farAboveItem = ITEM.add(0, 12, 0);
@@ -516,7 +510,7 @@ public final class ClaimGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void itemReservedForAnotherPlayerIsDenied(GameTestHelper helper) {
         ClaimScene scene = new ClaimScene(helper, WEST_OF_ITEM);
         scene.item.setTarget(scene.bob.player.getUUID());
@@ -535,7 +529,7 @@ public final class ClaimGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void spectatorNeverGetsTheItem(GameTestHelper helper) {
         ClaimScene scene = new ClaimScene(helper, WEST_OF_ITEM);
         scene.alice.player.setGameMode(GameType.SPECTATOR);
@@ -554,19 +548,19 @@ public final class ClaimGameTests {
     // Vanilla was faster
 
     /** The published copy of the world still contains the item. */
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void alreadyPickedUpThisTickIsCommitted(GameTestHelper helper) {
         alreadyPickedUp(helper, 0, false);
     }
 
     /** The published copy of the world no longer contains the item. */
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void alreadyPickedUpEarlierIsCommitted(GameTestHelper helper) {
         alreadyPickedUp(helper, A_FEW_TICKS, false);
     }
 
     /** A rival can still reserve an item that is already gone. That must not turn the owner's answer into DENIED. */
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void alreadyPickedUpIsCommittedDespiteARivalsClaim(GameTestHelper helper) {
         alreadyPickedUp(helper, 0, true);
     }
@@ -599,16 +593,6 @@ public final class ClaimGameTests {
                 })
                 .thenExecute(scene::end)
                 .thenSucceed();
-    }
-
-    @BeforeBatch(batch = VANILLA)
-    public static void turnClaimsOff(ServerLevel level) {
-        ServerConfig.FAST_ITEM_CLAIMS.set(false);
-    }
-
-    @AfterBatch(batch = VANILLA)
-    public static void turnClaimsOn(ServerLevel level) {
-        ServerConfig.FAST_ITEM_CLAIMS.set(true);
     }
 
     private static void sleep(int millis) {

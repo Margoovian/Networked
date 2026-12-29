@@ -6,7 +6,7 @@ import dev.networked.client.claims.PickupPredictions;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -14,9 +14,9 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(MultiPlayerGameMode.class)
 abstract class MultiPlayerGameModeMixin {
     @WrapOperation(
-            method = "handleInventoryMouseClick",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/inventory/AbstractContainerMenu;clicked(IILnet/minecraft/world/inventory/ClickType;Lnet/minecraft/world/entity/player/Player;)V"))
-    private void networked$click(AbstractContainerMenu menu, int slot, int button, ClickType clickType, Player player, Operation<Void> original) {
-        PickupPredictions.aroundClick(() -> original.call(menu, slot, button, clickType, player));
+            method = "handleContainerInput",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/inventory/AbstractContainerMenu;clicked(IILnet/minecraft/world/inventory/ContainerInput;Lnet/minecraft/world/entity/player/Player;)V"))
+    private void networked$click(AbstractContainerMenu menu, int slot, int button, ContainerInput input, Player player, Operation<Void> original) {
+        PickupPredictions.aroundClick(() -> original.call(menu, slot, button, input, player));
     }
 }

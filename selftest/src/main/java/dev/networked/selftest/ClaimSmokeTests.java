@@ -15,19 +15,19 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
+import net.minecraft.network.protocol.game.ClientboundSetPlayerInventoryPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.animal.Fox;
+import net.minecraft.world.entity.animal.fox.Fox;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -37,13 +37,9 @@ import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.network.registration.ChannelAttributes;
 
 /** The server side of item claims, called from another thread as the network would. */
-@GameTestHolder("networkedselftest")
-@PrefixGameTestTemplate(false)
 public final class ClaimSmokeTests {
     /** The TT20 mod shortens the delays of items by itself when the server is slow. */
     private static final boolean TT20 = ModList.get().isLoaded("tt20");
@@ -57,7 +53,7 @@ public final class ClaimSmokeTests {
     /** After a claim that could not be honoured, the server denies the player that item for 400 ms. */
     private static final long LONGER_THAN_REFUSAL_MILLIS = 450;
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void grantThenCommitWithRivals(GameTestHelper helper) {
         Tester alice = new Tester(helper);
         Tester bob = new Tester(helper);
@@ -89,7 +85,7 @@ public final class ClaimSmokeTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "claims", timeoutTicks = 400)
+    @GameTest(batch = "claims", timeoutTicks = 400)
     public static void foxLeavesReservedItem(GameTestHelper helper) {
         rivalWaitsForRelease(helper, () -> {
             Fox fox = helper.spawn(EntityType.FOX, FLOOR.above());
@@ -100,12 +96,12 @@ public final class ClaimSmokeTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "claims", timeoutTicks = 400)
+    @GameTest(batch = "claims", timeoutTicks = 400)
     public static void hopperLeavesReservedItem(GameTestHelper helper) {
         rivalWaitsForRelease(helper, () -> helper.spawn(EntityType.HOPPER_MINECART, FLOOR.above()));
     }
 
-    @GameTest(template = "empty", batch = "claims", timeoutTicks = 400)
+    @GameTest(batch = "claims", timeoutTicks = 400)
     public static void neighbourDoesNotMergeWithReservedItem(GameTestHelper helper) {
         rivalWaitsForRelease(helper, () -> drop(helper, 5));
     }
@@ -137,7 +133,7 @@ public final class ClaimSmokeTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void fullInventoryTakesWhatFits(GameTestHelper helper) {
         Tester alice = new Tester(helper);
         fillInventory(alice, new ItemStack(Items.DIAMOND, 62));
@@ -170,7 +166,7 @@ public final class ClaimSmokeTests {
      * One very slow tick: the delay is over by the clock, but has barely moved in ticks. Has its own batch, because other
      * tests freeze the server for longer than this delay.
      */
-    @GameTest(template = "empty", batch = "claims_delay")
+    @GameTest(batch = "claims_delay")
     public static void delayIsRealTime(GameTestHelper helper) {
         Tester alice = new Tester(helper);
         ItemEntity item = drop(helper, 1);
@@ -195,7 +191,7 @@ public final class ClaimSmokeTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void newDelayStopsAQueuedCommit(GameTestHelper helper) {
         Tester alice = new Tester(helper);
         ItemEntity item = drop(helper, 1);
@@ -221,7 +217,7 @@ public final class ClaimSmokeTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void crashInAnotherModReleasesTheItem(GameTestHelper helper) {
         Tester alice = new Tester(helper);
         ItemEntity item = drop(helper, 1);
@@ -253,7 +249,7 @@ public final class ClaimSmokeTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void vanillaPickupFirstCountsAsCommitted(GameTestHelper helper) {
         Tester alice = new Tester(helper);
         Tester bob = new Tester(helper);
@@ -280,7 +276,7 @@ public final class ClaimSmokeTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void leavingOrMovingAwayReleasesTheItem(GameTestHelper helper) {
         Tester alice = new Tester(helper);
         Tester bob = new Tester(helper);
@@ -309,7 +305,7 @@ public final class ClaimSmokeTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @GameTest(batch = "claims")
     public static void floodIsCutOff(GameTestHelper helper) {
         Tester alice = new Tester(helper);
         ItemEntity item = drop(helper, 1);
@@ -333,7 +329,7 @@ public final class ClaimSmokeTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "claimsoff")
+    @GameTest(batch = "claimsoff")
     public static void switchedOffMeansVanilla(GameTestHelper helper) {
         ServerConfig.FAST_ITEM_CLAIMS.set(false);
         Tester alice = new Tester(helper);
@@ -419,14 +415,15 @@ public final class ClaimSmokeTests {
 
             Connection connection = new Connection(PacketFlow.SERVERBOUND);
             this.channel = new EmbeddedChannel(connection);
-            MockClient.negotiate(connection);
+            MockClient.negotiate(level.getServer(), connection, cookie);
 
             level.getServer().getPlayerList().placeNewPlayer(connection, this.player, cookie);
+            this.player.connection.markClientLoaded();
             ChannelAttributes.getOrCreateAdHocChannels(connection).add(ClaimResultPayload.TYPE.id());
             this.player.setGameMode(GameType.SURVIVAL);
 
             BlockPos feet = helper.absolutePos(FLOOR.above());
-            this.player.moveTo(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5);
+            this.player.snapTo(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5);
             this.channel.outboundMessages().clear();
         }
 
@@ -447,7 +444,7 @@ public final class ClaimSmokeTests {
             while (message != null) {
                 if (message instanceof ClientboundCustomPayloadPacket packet && packet.payload() instanceof ClaimResultPayload result) {
                     this.seen.add(result.status());
-                } else if (message instanceof ClientboundContainerSetSlotPacket) {
+                } else if (message instanceof ClientboundContainerSetSlotPacket || message instanceof ClientboundSetPlayerInventoryPacket) {
                     this.seen.add(INVENTORY_UPDATE);
                 }
 
@@ -461,7 +458,7 @@ public final class ClaimSmokeTests {
         }
 
         void leave() {
-            this.player.server.getPlayerList().remove(this.player);
+            this.player.level().getServer().getPlayerList().remove(this.player);
         }
     }
 }

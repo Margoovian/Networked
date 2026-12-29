@@ -1,6 +1,5 @@
 package dev.networked.server.lane;
 
-import dev.networked.server.compat.Ships;
 import dev.networked.server.mixin.ChunkMapAccessor;
 import dev.networked.server.mixin.ServerGamePacketListenerImplAccessor;
 import dev.networked.server.mixin.TrackedEntityAccessor;
@@ -78,7 +77,7 @@ public final class Results {
         acknowledgeAction(actor);
         player.containerMenu.broadcastChanges();
 
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         sendNearbyEntities(player, level);
         flushConnections(level);
     }
@@ -108,11 +107,6 @@ public final class Results {
         AABB area = player.getBoundingBox().inflate(RANGE);
 
         for (Entity entity : level.getEntities((Entity) null, area, Results::hasNews)) {
-            // On a ship, positions are sent as seen from where the ship was before, which fits only at the next tick.
-            if (Ships.isOnMovingShip(entity)) {
-                continue;
-            }
-
             if (trackedEntities.get(entity.getId()) instanceof TrackedEntityAccessor tracker) {
                 tracker.networked$getServerEntity().sendChanges();
             }
@@ -127,6 +121,6 @@ public final class Results {
     }
 
     private static boolean hasNews(Entity entity) {
-        return entity.getEntityData().isDirty() || entity.hasImpulse || entity.hurtMarked || entity.isVehicle();
+        return entity.getEntityData().isDirty() || entity.needsSync || entity.hurtMarked || entity.isVehicle();
     }
 }

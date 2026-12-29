@@ -3,7 +3,7 @@ package dev.networked.client.mining;
 import dev.networked.common.protocol.Verdict;
 import dev.networked.client.mixin.ClientLevelAccessor;
 import dev.networked.common.protocol.VerdictPayload;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.neoforged.neoforge.client.event.ClientTickEvent;

@@ -2,6 +2,7 @@ package dev.networked.selftest;
 
 import com.mojang.logging.LogUtils;
 import java.nio.file.Path;
+import net.minecraft.client.InactivityFpsLimit;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
 import net.minecraft.client.gui.screens.ChatScreen;
@@ -58,6 +59,8 @@ final class RaceProcess {
         minecraft.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.0);
         minecraft.options.enableVsync().set(false);
         minecraft.options.framerateLimit().set(120);
+        // Without this the game counts as idle after a minute and draws only 30 frames per second.
+        minecraft.options.inactivityFpsLimit().set(InactivityFpsLimit.MINIMIZED);
         minecraft.options.renderDistance().set(4);
     }
 
@@ -72,7 +75,7 @@ final class RaceProcess {
     /** An open chat keeps the real mouse and keyboard out of the test, and does not pause the game. */
     static void keepChatOpen(Minecraft minecraft) {
         if (!(minecraft.screen instanceof ChatScreen)) {
-            minecraft.setScreen(new ChatScreen(""));
+            minecraft.setScreen(new ChatScreen("", false));
         }
     }
 

@@ -9,29 +9,22 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.multiplayer.prediction.BlockStatePredictionHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.Difficulty;
-import net.minecraft.world.level.GameRules;
-import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LevelSettings;
-import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.levelgen.WorldOptions;
-import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
+import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.slf4j.Logger;
 
@@ -106,7 +99,8 @@ public final class ClientMiningTest {
         if (!this.worldRequested) {
             if (RaceProcess.atTitle(minecraft)) {
                 this.worldRequested = true;
-                createWorld(minecraft);
+                RaceProcess.quiet(minecraft);
+                TestWorld.create(minecraft, "mining");
             }
 
             return;
@@ -118,7 +112,7 @@ public final class ClientMiningTest {
 
         // An open screen stops the real mouse from interrupting the scripted mining. Chat does not pause the game.
         if (!(minecraft.screen instanceof ChatScreen)) {
-            minecraft.setScreen(new ChatScreen(""));
+            minecraft.setScreen(new ChatScreen("", false));
         }
 
         long now = Util.getMillis();
@@ -358,7 +352,12 @@ public final class ClientMiningTest {
     }
 
     @SubscribeEvent
-    public void onBreak(BlockEvent.BreakEvent event) {
+    public void onBreak(BreakBlockEvent event) {
+        // The client asks as well, but must not know that the server refuses.
+        if (event.getLevel().isClientSide()) {
+            return;
+        }
+
         this.lastBreakAt = Util.getMillis();
 
         if (this.refuse) {
@@ -366,29 +365,9 @@ public final class ClientMiningTest {
         }
     }
 
-    private static void createWorld(Minecraft minecraft) {
-        minecraft.options.pauseOnLostFocus = false;
-        minecraft.options.getSoundSourceOptionInstance(SoundSource.MASTER).set(0.0);
-
-        GameRules rules = new GameRules();
-        rules.getRule(GameRules.RULE_DOMOBSPAWNING).set(false, null);
+    @SubscribeEvent
+    public void onServerStarting(ServerStartingEvent event) {
         // Picking up dirt changes the held item, which restarts the dig.
-        rules.getRule(GameRules.RULE_DOBLOCKDROPS).set(false, null);
-
-        LevelSettings settings = new LevelSettings(
-                "Networked self-test",
-                GameType.SURVIVAL,
-                false,
-                Difficulty.PEACEFUL,
-                true,
-                rules,
-                WorldDataConfiguration.DEFAULT);
-
-        minecraft.createWorldOpenFlows().createFreshLevel(
-                "selftest-" + System.currentTimeMillis(),
-                settings,
-                new WorldOptions(0L, false, false),
-                registries -> registries.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT).createWorldDimensions(),
-                minecraft.screen);
+        event.getServer().getGameRules().set(GameRules.BLOCK_DROPS, false, event.getServer());
     }
 }

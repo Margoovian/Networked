@@ -49,7 +49,7 @@ public final class Arrival {
         boolean isKnown = player.getLastSectionPos().equals(SectionPos.of(player));
 
         if (!isKnown) {
-            player.serverLevel().getChunkSource().move(player);
+            player.level().getChunkSource().move(player);
         }
     }
 

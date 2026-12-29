@@ -2,6 +2,7 @@ package dev.networked.server.lane;
 
 import dev.networked.server.RateLimiter;
 import dev.networked.server.ServerConfig;
+import dev.networked.server.mixin.MinecraftServerInvoker;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Queue;
@@ -16,11 +17,13 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.network.handling.QueuedPacket;
 
 /**
  * Lets players act in the middle of a slow tick.
  *
- * <p>Vanilla handles packets only after the whole world has ticked. The lane also handles them at <em>safe points</em>:
+ * <p>Vanilla handles packets only right before the whole world ticks. The lane also handles them as soon as they arrive between
+ * two ticks, and at <em>safe points</em> during one:
  * between two entities or two block entities, where the world is never half-way through a change. It does not need to
  * know what a packet does, so it works the same for every action and for the packets of other mods.
  *
@@ -82,7 +85,7 @@ public final class PlayerLane {
         }
     }
 
-    /** Any thread. Called for everything that is queued for the server thread. */
+    /** Any thread. Called for everything but packets that is queued for the server thread. */
     public static TickTask wrap(TickTask task, Runnable work) {
         Origin origin = ORIGIN.get();
 
@@ -94,7 +97,32 @@ public final class PlayerLane {
             return new TickTask(task.getTick(), () -> PlayerTime.run(work));
         }
 
-        LaneTask laneTask = new LaneTask(task.getTick(), work, origin.sender(), origin.packet());
+        return enqueue(origin, task.getTick(), work);
+    }
+
+    /** Any thread. Called for every packet that is queued for the main thread, also on the client's side. */
+    public static QueuedPacket wrap(QueuedPacket packet) {
+        Origin origin = ORIGIN.get();
+
+        if (origin == null) {
+            return packet;
+        }
+
+        if (!ServerConfig.PLAYER_LANE.get()) {
+            return () -> PlayerTime.run(packet::handle);
+        }
+
+        MinecraftServer server = origin.sender().player.level().getServer();
+        LaneTask laneTask = enqueue(origin, server.getTickCount(), packet::handle);
+
+        // Vanilla only looks at its packets when the next tick begins. This wakes the server up if it is waiting for that.
+        server.schedule(laneTask);
+
+        return laneTask;
+    }
+
+    private static LaneTask enqueue(Origin origin, int tick, Runnable work) {
+        LaneTask laneTask = new LaneTask(tick, work, origin.sender(), origin.packet());
         WAITING.add(laneTask);
 
         return laneTask;
@@ -156,7 +184,7 @@ public final class PlayerLane {
                 continue;
             }
 
-            server.doRunTask(task);
+            runTask(server, task);
 
             if (task.isDone()) {
                 tasks.remove();
@@ -164,6 +192,11 @@ public final class PlayerLane {
                 heldSenders.add(task.sender);
             }
         }
+    }
+
+    /** An error in one task must not stop the server. */
+    static void runTask(MinecraftServer server, LaneTask task) {
+        ((MinecraftServerInvoker) server).networked$doRunTask(task);
     }
 
     /** Whether its sender has to wait for a chunk first. */
@@ -220,7 +253,7 @@ public final class PlayerLane {
     private static void runHeld(MinecraftServer server) {
         for (LaneTask task : WAITING) {
             if (task.isHeld()) {
-                server.doRunTask(task);
+                runTask(server, task);
             }
         }
     }

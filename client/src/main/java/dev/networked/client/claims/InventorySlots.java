@@ -10,7 +10,7 @@ record InventorySlots(Inventory inventory) implements Overlay.Slots<ItemStack> {
 
     @Override
     public int selected() {
-        return this.inventory.selected;
+        return this.inventory.getSelectedSlot();
     }
 
     @Override
