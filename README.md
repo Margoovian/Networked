@@ -88,6 +88,14 @@ On Windows, use `.\gradlew` in PowerShell. To work in an IDE, open the folder as
 The jars end up in `server/build/libs` and `client/build/libs`, named like `networked-server-1.21.1-0.4.0.jar`. Each already
 contains the `common` module.
 
+## Releasing
+
+1. Set `mod_version` in `gradle.properties` and merge that into `main`.
+2. Publish a [new release](https://github.com/Margoovian/Networked/releases/new) on GitHub with a new tag, like `v0.4.0`.
+
+The [release workflow](.github/workflows/release.yml) then builds the server and client jars and attaches them to the release.
+The jars get their version from the tag.
+
 ## Project layout
 
 | Folder | What is in it |
