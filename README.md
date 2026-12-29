@@ -2,24 +2,78 @@
 
 # Networked! (prototype)
 
-A NeoForge mod that makes everything a player does feel instant on a slow server, including things from other mods. The
-server keeps the final say.
+A NeoForge mod that makes a slow server feel normal to play on, including for actions from other mods. It does not raise
+the TPS, but players no longer have to wait for the next tick. The server keeps the final say.
 
-On a server at 5 TPS, vanilla makes players wait for the next tick to open a chest, break a block or pick up an item.
-Networked handles those actions during the tick, and times players by the clock instead of by ticks.
+**Minecraft 1.21.1 · NeoForge 21.1.268 or later · [MIT license](LICENSE)**
 
-| Jar | Goes on | What it does |
+## What it does
+
+### For everyone, with only the server jar
+
+Vanilla finishes all the mobs and farms of a tick before it looks at what players did. Networked handles players in between, and
+times them by the clock instead of by ticks. Chests open right away, and mining, eating and cooldowns keep their normal speed.
+
+![Without Networked, the server handles every cow before the chest opens. With it, the chest opens after the first cow](branding/diagrams/1-waiting-for-cows.jpg)
+
+When somebody walks, teleports or takes a Nether portal into chunks that are not ready, only that player waits, and not the whole
+server. Players who keep walking while the server is frozen are not put back.
+
+![Without Networked, everyone waits for a missing chunk. With it, only the player who needs the chunk waits](branding/diagrams/11-steve-finds-new-land.jpg)
+
+### With the client jar too
+
+Items are picked up at once, mining is smoother, and mobs and other players keep moving while the server is slow or frozen.
+
+![Without Networked, a cow stops while the server is frozen and then teleports. With it, the cow keeps walking](branding/diagrams/6-when-the-server-freezes.jpg)
+
+### What it does not do
+
+- Mobs, furnaces, crops and redstone still run at the speed of the server.
+- Some freezes remain, and actions wait for those.
+- Networked only hides ping for mining and item pickup, and that needs the client jar.
+
+[docs/DESIGN.md](docs/DESIGN.md) explains how all of this works.
+
+## Installing
+
+| Where | Jar |
+|---|---|
+| Server | `networked-server` |
+| Each player | `networked-client`, optional. It does nothing if the server does not have the server jar |
+| Singleplayer | Both |
+
+- **Do not combine it with Async**, which loses items. Most other performance mods work. See
+  [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) for what was tested, and with which modpack.
+- If you used Better Client Prediction, this mod's old name, delete its `bcp-*.jar` files first.
+
+## Settings
+
+Every part can be switched off by itself, which helps to find out where a bug comes from.
+
+**Server**, in `config/networked_server-common.toml`:
+
+| Setting | Default | What it does |
 |---|---|---|
-| `networked-server` | The server | Most of the work, for every player, with or without the client jar |
-| `networked-client` | Each player, optional | Instant item pickup, smoother mining, and mobs and players that move evenly on a slow server. Does nothing without the server jar |
+| `playerLane` | true | Handles actions during a slow tick instead of after it |
+| `realTimePlayers` | true | Keeps eating, bows, cooldowns and effects at normal speed, and does not put players back who moved during a freeze |
+| `realTimeMining` | true | Times mining by the clock |
+| `fastItemClaims` | true | Decides who gets a dropped item as soon as the request arrives |
+| `cheapMovement` | true | Makes movement packets cheaper for the server |
+| `holdAtMissingChunks` | true | Lets only the player wait who moves, teleports or takes a portal into missing chunks. Movement also needs `playerLane` |
+| `sendMobPaths` | true | Tells clients where mobs plan to walk and whom they are after, for `smoothMotion` |
+| `devTools` | false | Adds the lag and ping commands. Keep it off on real servers |
 
-Singleplayer needs both. Requires Minecraft 1.21.1 and NeoForge 21.1.268 or later. If you used Better Client Prediction, this
-mod's old name, delete its `bcp-*.jar` files first.
+**Client**, in `config/networked_client-client.toml`, or while playing under *Mods* > *Networked! (client)* > *Config*:
 
-It works with most performance mods, but **do not combine it with Async**, which loses items. See
-[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) for the mods and the modpack it was tested with.
+| Setting | Default | What it does |
+|---|---|---|
+| `predictPickups` | true | Shows items as picked up before the server confirms it |
+| `smoothMotion` | true | Keeps mobs and other players moving evenly while the server is slow or freezes. Off: they move as in vanilla |
 
-## Getting started
+Operators can use `/networked status` to see how much of the server's time Networked uses.
+
+## Building
 
 You need Git and a Java 21 JDK. Gradle downloads the rest, including Minecraft and NeoForge.
 
@@ -31,18 +85,19 @@ cd Networked
 
 On Windows, use `.\gradlew` in PowerShell. To work in an IDE, open the folder as a Gradle project.
 
-The jars end up in `server/build/libs` and `client/build/libs`. Each already contains the `common` module.
+The jars end up in `server/build/libs` and `client/build/libs`, named like `networked-server-1.21.1-0.4.0.jar`. Each already
+contains the `common` module.
 
 ## Project layout
 
 | Folder | What is in it |
 |---|---|
 | `common` | The network messages that the server and client share |
-| `server` | Handling actions during a tick, player timers, mining, item claims, fixes for other mods, lag simulator |
+| `server` | Handling actions during a tick, player timers, mining, item claims, waiting for chunks, mob paths, fixes for other mods, lag simulator |
 | `client` | Showing results early, and undoing them if the server disagrees. Smooth movement of mobs and other players |
 | `selftest` | Tests that need a running game. A separate mod that is never released |
 | `docs` | [How it works and why](docs/DESIGN.md), and [compatibility tests](docs/COMPATIBILITY.md) |
-| `branding` | Logo, icons, banners and their source files |
+| `branding` | Logo, icons, banners, diagrams and their source files |
 
 Versions of the mod, Minecraft, NeoForge and mappings are in `gradle.properties`.
 
@@ -71,29 +126,8 @@ to true in the server config and restart the world. Operators can then use:
 | `/networked ticklag 200` | Simulates 5 TPS caused by too many mobs. Needs entities around: 40 or more for 200 ms |
 | `/networked ticklag 200 frozen` | Simulates a server that freezes in one piece |
 | `/networked ping 100 [players]` | Adds 100 ms of ping, for everybody or for some players |
-| `/networked status` | Shows how much of the server's time Networked uses. Works without `devTools` |
 
 Use 0 to switch the lag or the ping off again.
-
-## Settings
-
-Every part can be switched off by itself, which helps to find out where a bug comes from.
-
-| Setting | Default | What it does |
-|---|---|---|
-| `playerLane` | true | Handles actions during a slow tick instead of after it |
-| `realTimePlayers` | true | Keeps eating, bows, cooldowns and effects at normal speed, and does not put players back who moved during a freeze |
-| `realTimeMining` | true | Times mining by the clock |
-| `fastItemClaims` | true | Decides who gets a dropped item as soon as the request arrives |
-| `cheapMovement` | true | Makes movement packets cheaper for the server |
-| `holdAtMissingChunks` | true | When a player moves, teleports or goes through a portal into chunks that are not ready, only that player waits, and not the whole server |
-| `sendMobPaths` | true | Tells clients where mobs plan to walk and whom they are after, for `smoothMotion` |
-| `devTools` | false | Adds the lag and ping commands. Keep it off on real servers |
-| `predictPickups` | true | Shows items as picked up before the server confirms it |
-| `smoothMotion` | true | Keeps mobs and other players moving evenly while the server is slow or freezes. Off: they move as in vanilla |
-
-The last two are in `config/networked_client-client.toml`. They can also be changed while playing, under *Mods* > *Networked!
-(client)* > *Config*, and take effect at once. The others are in `config/networked_server-common.toml`.
 
 ## Contributing
 
@@ -109,14 +143,9 @@ Pull requests are welcome. By opening one you agree to the [contribution terms](
 
 ## License
 
-[FSL-1.1-MIT](LICENSE), the Functional Source License. In short:
-
-- You may use, change and share the mod, also on servers that make money.
-- You may not offer it, or something that does much the same, to others as part of a commercial product or service.
-- Two years after a version is made available, that version is also available under the MIT license.
-
-This makes the project source-available, not open source. The [license text](LICENSE) is what counts.
+[MIT](LICENSE). You may use, change, share and sell the mod, as long as you keep the copyright and license notice.
+This does not cover the Minecraft textures in `branding`, which belong to Mojang.
 
 ## Made with AI
 
-AI was used to make this mod, including the code, the art and this page. The source is all on GitHub if you want to check it yourself.
+AI (Claude) was used to make this mod, including the code, the art and this page. The source is all on GitHub if you want to check it yourself.
