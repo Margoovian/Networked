@@ -8,7 +8,7 @@ subprojects {
 
     version = mod_version
     group = mod_group_id
-    base.archivesName = "bcp-${project.name}"
+    base.archivesName = "networked-${project.name}"
     java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
     neoForge {
@@ -21,7 +21,7 @@ subprojects {
 
     repositories {
         mavenCentral()
-        // Only to compile against. Neither mod is needed to run BCP.
+        // Only to compile against. Neither mod is needed to run Networked.
         exclusiveContent {
             forRepository { maven { url = 'https://maven.ryanhcode.dev/releases' } }
             filter { includeGroupByRegex 'dev\\.ryanhcode\\..*' }

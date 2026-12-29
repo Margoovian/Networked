@@ -1,4 +1,4 @@
-# Better Client Prediction: design
+# Networked!: design
 
 NeoForge 21.1.268, Minecraft 1.21.1, Java 21, Mojang names. Two general
 mechanisms cover every action. Mining and item pickup have their own code on top, because more can be done for them.
@@ -14,16 +14,16 @@ picking up an item waits for the next tick. When two players want the same item,
 2. Player actions are timed by the clock, using the moment the packet *arrived*, not by ticks.
 3. Contested things are decided by the server on the network thread, before the tick loop. Clients never ask each other.
 4. Every prediction can be undone, and every prediction ends: by an answer or by a timeout.
-5. Anything BCP does not recognise behaves as in vanilla. Players without the client jar can still join.
+5. Anything Networked does not recognise behaves as in vanilla. Players without the client jar can still join.
 
 ## Modules
 
 | Module | Jar | Package | Contents |
 |---|---|---|---|
-| `common` | bundled in both | `dev.bcp.common` | Payloads, `ServerHooks`, `ClientHooks` |
-| `server` | `bcp-server` | `dev.bcp.server` | Player lane, player ticks, clock, mining, claims, lag simulator |
-| `client` | `bcp-client` | `dev.bcp.client` | Prediction display and undo |
-| `selftest` | never released | `dev.bcp.selftest` | Tests that need a running game |
+| `common` | bundled in both | `dev.networked.common` | Payloads, `ServerHooks`, `ClientHooks` |
+| `server` | `networked-server` | `dev.networked.server` | Player lane, player ticks, clock, mining, claims, lag simulator |
+| `client` | `networked-client` | `dev.networked.client` | Prediction display and undo |
+| `selftest` | never released | `dev.networked.selftest` | Tests that need a running game |
 
 Packages must not be split across modules: NeoForge crashes if two loaded mods share a package.
 
@@ -58,9 +58,9 @@ Two causes make every action slow on a slow server. Each has one fix, which does
 After every movement packet, vanilla compares the player with every entity in the world. Clients send 20 packets a second
 however slow the server is, so a slow server does this many times per tick: 40% of its time with 12 players and 4,000
 entities. `Sight` does it once per tick, and at once when the player enters another section. This gives back about as much
-time as the rest of BCP needs.
+time as the rest of Networked needs.
 
-`Cost` measures the work that only exists because of BCP, for `/bcp status`.
+`Cost` measures the work that only exists because of Networked, for `/networked status`.
 
 ### Mods that do world work in player ticks
 
@@ -76,21 +76,21 @@ step. With extra player ticks that step was repeated, and players slid off. `Shi
   (`ShipPassengerPacketMixin`).
 - `Results` does not send positions of entities on moving ships early, because they would jump by one step.
 - `ItemClaims` allows the ship's last step on top of the normal reach.
-- The blocks of a ship are stored elsewhere, and Sable reports their changes to the chunk directly. So BCP listens in
+- The blocks of a ship are stored elsewhere, and Sable reports their changes to the chunk directly. So Networked listens in
   `ChunkHolder.blockChanged`, not in `ServerChunkCache`. Otherwise the acknowledgement went out before the block.
 
 ### Mods that shorten timers
 
 TT20 also compensates for low TPS, by making timers shorter. Together with the extra ticks, players would eat, shoot and
 mine up to four times too fast. `PlayerTime` marks the code that runs for a player, and in there `Tt20CalculatorMixin` tells
-TT20 that the TPS is fine. If a future version of TT20 has no such place, `Tt20` turns BCP's own timers off instead.
+TT20 that the TPS is fine. If a future version of TT20 has no such place, `Tt20` turns Networked's own timers off instead.
 
 ### What it cannot do
 
 - **Interrupt one long piece of work.** If a single entity or mod blocks the server for 200 ms, actions wait for it. Only
   the timers, mining and item claims still help then.
 - **Hide the ping in general.** The client only knows the result of an action if it has the rules for it. Vanilla already
-  predicts movement, placing blocks and moving items in menus, and BCP adds mining and pickups. For anything else, such as
+  predicts movement, placing blocks and moving items in menus, and Networked adds mining and pickups. For anything else, such as
   a machine of another mod, the client has to ask the server.
 - **Mods that replace the entity loops** can remove safe points. Actions then wait longer, up to vanilla's timing.
 

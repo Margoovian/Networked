@@ -8,7 +8,7 @@ plugins {
     id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
 }
 
-rootProject.name = 'better-client-prediction'
+rootProject.name = 'networked'
 
 // common is bundled inside the server and client jars. selftest is never released.
 include 'common', 'server', 'client', 'selftest'

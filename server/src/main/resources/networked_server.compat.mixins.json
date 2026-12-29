@@ -1,0 +1,14 @@
+{
+  "required": false,
+  "package": "dev.networked.server.compat.mixin",
+  "plugin": "dev.networked.server.compat.CompatMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "minVersion": "0.8",
+  "mixins": [
+    "ShipMixin",
+    "ShipPassengerMixin",
+    "ShipPassengerPacketMixin",
+    "Tt20CalculatorMixin",
+    "WavesEventHandlerMixin"
+  ]
+}

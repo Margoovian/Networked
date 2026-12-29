@@ -3,44 +3,44 @@ loaderVersion="[1,)"
 license="All Rights Reserved"
 
 [[mods]]
-modId="bcp_server"
+modId="networked_server"
 version="${mod_version}"
-displayName="Better Client Prediction (server)"
+displayName="Networked! (server)"
 description='''
 Stops a slow server from slowing players down. Works for players without the client mod too.
 '''
 
 [[mixins]]
-config = "bcp_server.compat.mixins.json"
+config = "networked_server.compat.mixins.json"
 
 [[mixins]]
-config="bcp_server.mixins.json"
+config="networked_server.mixins.json"
 
-[[dependencies.bcp_server]]
-modId="bcp_common"
+[[dependencies.networked_server]]
+modId="networked_common"
 type="required"
 versionRange="[${mod_version},)"
 ordering="AFTER"
 side="BOTH"
 
-[[dependencies.bcp_server]]
+[[dependencies.networked_server]]
 modId="neoforge"
 type="required"
 versionRange="[${neo_version},)"
 ordering="AFTER"
 side="BOTH"
 
-[[dependencies.bcp_server]]
+[[dependencies.networked_server]]
 modId="minecraft"
 type="required"
 versionRange="${minecraft_version_range}"
 ordering="AFTER"
 side="BOTH"
 
-[[dependencies.bcp_server]]
+[[dependencies.networked_server]]
 modId = "async"
 type = "discouraged"
-reason = "Async ticks entities on several threads. In BCP's stress test this loses items, and BCP cannot speed up actions between entities."
+reason = "Async ticks entities on several threads. In Networked's stress test this loses items, and Networked cannot speed up actions between entities."
 versionRange = "*"
 ordering = "NONE"
 side = "BOTH"

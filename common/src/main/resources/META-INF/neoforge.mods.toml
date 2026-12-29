@@ -3,21 +3,21 @@ loaderVersion="[1,)"
 license="All Rights Reserved"
 
 [[mods]]
-modId="bcp_common"
+modId="networked_common"
 version="${mod_version}"
-displayName="Better Client Prediction (protocol)"
+displayName="Networked! (protocol)"
 description='''
-Shared by the Better Client Prediction server and client mods.
+Shared by the Networked! server and client mods.
 '''
 
-[[dependencies.bcp_common]]
+[[dependencies.networked_common]]
 modId="neoforge"
 type="required"
 versionRange="[${neo_version},)"
 ordering="AFTER"
 side="BOTH"
 
-[[dependencies.bcp_common]]
+[[dependencies.networked_common]]
 modId="minecraft"
 type="required"
 versionRange="${minecraft_version_range}"

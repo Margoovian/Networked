@@ -1,0 +1,18 @@
+{
+  "required": true,
+  "package": "dev.networked.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "minVersion": "0.8",
+  "client": [
+    "BlockStatePredictionHandlerMixin",
+    "ClientLevelAccessor",
+    "ClientPacketListenerMixin",
+    "EntityRenderDispatcherMixin",
+    "InventoryMixin",
+    "LocalPlayerMixin",
+    "MultiPlayerGameModeMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

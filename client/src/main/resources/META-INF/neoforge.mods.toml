@@ -3,31 +3,31 @@ loaderVersion="[1,)"
 license="All Rights Reserved"
 
 [[mods]]
-modId="bcp_client"
+modId="networked_client"
 version="${mod_version}"
-displayName="Better Client Prediction (client)"
+displayName="Networked! (client)"
 description='''
 Shows the result of your actions at once on servers running the server mod.
 '''
 
 [[mixins]]
-config="bcp_client.mixins.json"
+config="networked_client.mixins.json"
 
-[[dependencies.bcp_client]]
-modId="bcp_common"
+[[dependencies.networked_client]]
+modId="networked_common"
 type="required"
 versionRange="[${mod_version},)"
 ordering="AFTER"
 side="BOTH"
 
-[[dependencies.bcp_client]]
+[[dependencies.networked_client]]
 modId="neoforge"
 type="required"
 versionRange="[${neo_version},)"
 ordering="AFTER"
 side="BOTH"
 
-[[dependencies.bcp_client]]
+[[dependencies.networked_client]]
 modId="minecraft"
 type="required"
 versionRange="${minecraft_version_range}"

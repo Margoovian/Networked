@@ -18,10 +18,10 @@ def raceDir = layout.buildDirectory.dir('race').get().asFile
 
 neoForge {
     mods {
-        bcp_common { sourceSet project(':common').sourceSets.main }
-        bcp_server { sourceSet project(':server').sourceSets.main }
-        bcp_client { sourceSet project(':client').sourceSets.main }
-        bcpselftest { sourceSet sourceSets.main }
+        networked_common { sourceSet project(':common').sourceSets.main }
+        networked_server { sourceSet project(':server').sourceSets.main }
+        networked_client { sourceSet project(':client').sourceSets.main }
+        networkedselftest { sourceSet sourceSets.main }
     }
 
     runs {
@@ -29,21 +29,21 @@ neoForge {
         gameTestServer {
             type = 'gameTestServer'
             gameDirectory = rootProject.file('run/gametest')
-            systemProperty 'neoforge.enabledGameTestNamespaces', 'bcpselftest'
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'networkedselftest'
         }
 
         // A real client mining on a deliberately slow server. Prints timings and exits.
         miningTest {
             client()
             gameDirectory = rootProject.file('run/mining')
-            systemProperty 'bcp.selftest', 'mining'
+            systemProperty 'networked.selftest', 'mining'
         }
 
-        // A real client doing many different things on a slow server, with and without BCP.
+        // A real client doing many different things on a slow server, with and without Networked.
         actionTest {
             client()
             gameDirectory = rootProject.file('run/actions')
-            systemProperty 'bcp.selftest', 'actions'
+            systemProperty 'networked.selftest', 'actions'
             programArguments.addAll '--width', '480', '--height', '270'
         }
 
@@ -51,11 +51,11 @@ neoForge {
             create("compatActions_${set.name}") {
                 client()
                 gameDirectory = new File(set, 'actions')
-                systemProperty 'bcp.selftest', 'actions'
-                // -Pstage=127.0.0.1:25565 tests on a dedicated server that runs this mod with -Dbcp.selftest=dedicated.
+                systemProperty 'networked.selftest', 'actions'
+                // -Pstage=127.0.0.1:25565 tests on a dedicated server that runs this mod with -Dnetworked.selftest=dedicated.
                 if (providers.gradleProperty('stage').present) {
-                    systemProperty 'bcp.stage.server', providers.gradleProperty('stage').get()
-                    systemProperty 'bcp.stage.y', '250'
+                    systemProperty 'networked.stage.server', providers.gradleProperty('stage').get()
+                    systemProperty 'networked.stage.y', '250'
                 }
                 jvmArguments.add '-Xmx8G'
                 programArguments.addAll '--username', 'Tester', '--width', '480', '--height', '270'
@@ -63,7 +63,7 @@ neoForge {
             create("compatGameTest_${set.name}") {
                 type = 'gameTestServer'
                 gameDirectory = new File(set, 'gametest')
-                systemProperty 'neoforge.enabledGameTestNamespaces', 'bcpselftest'
+                systemProperty 'neoforge.enabledGameTestNamespaces', 'networkedselftest'
             }
         }
 
@@ -71,8 +71,8 @@ neoForge {
         raceHost {
             client()
             gameDirectory = rootProject.file('run/race-host')
-            systemProperty 'bcp.selftest', 'race-host'
-            systemProperty 'bcp.race.dir', raceDir.absolutePath
+            systemProperty 'networked.selftest', 'race-host'
+            systemProperty 'networked.race.dir', raceDir.absolutePath
             programArguments.addAll '--username', 'RaceHost', '--width', '480', '--height', '270'
         }
 
@@ -80,10 +80,10 @@ neoForge {
         raceGuest {
             client()
             gameDirectory = rootProject.file('run/race-guest')
-            systemProperty 'bcp.selftest', 'race-guest'
-            systemProperty 'bcp.race.dir', raceDir.absolutePath
+            systemProperty 'networked.selftest', 'race-guest'
+            systemProperty 'networked.race.dir', raceDir.absolutePath
             programArguments.addAll '--username', 'RaceGuest', '--width', '480', '--height', '270'
-            loadedMods = [mods.bcp_common, mods.bcp_client, mods.bcpselftest]
+            loadedMods = [mods.networked_common, mods.networked_client, mods.networkedselftest]
         }
     }
 }

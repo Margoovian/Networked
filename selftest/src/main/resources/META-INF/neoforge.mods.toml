@@ -3,6 +3,6 @@ loaderVersion="[1,)"
 license="All Rights Reserved"
 
 [[mods]]
-modId="bcpselftest"
+modId="networkedselftest"
 version="1"
-displayName="BCP self-test"
+displayName="Networked self-test"
