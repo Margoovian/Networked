@@ -7,17 +7,24 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 /**
  * Work that a player's packet left for the server thread. It waits in vanilla's queue and in the {@link PlayerLane} at
  * the same time. Whichever comes first runs it, and it does nothing the second time.
+ *
+ * <p>While its sender waits for a chunk, running it does nothing. Then only the lane still has it, and tries again.
  */
 public final class LaneTask extends TickTask {
     final ServerGamePacketListenerImpl sender;
+    final Packet<?> packet;
     final PacketKind kind;
 
     /** Server thread only. */
     private boolean done;
 
+    /** Server thread only. */
+    private boolean held;
+
     LaneTask(int tick, Runnable work, ServerGamePacketListenerImpl sender, Packet<?> packet) {
         super(tick, work);
         this.sender = sender;
+        this.packet = packet;
         this.kind = PacketKind.of(packet);
     }
 
@@ -25,9 +32,17 @@ public final class LaneTask extends TickTask {
         return this.done;
     }
 
+    boolean isHeld() {
+        return this.held;
+    }
+
+    void markHeld() {
+        this.held = true;
+    }
+
     @Override
     public void run() {
-        if (this.done) {
+        if (this.done || PlayerLane.mustWait(this)) {
             return;
         }
 

@@ -3,10 +3,13 @@ package dev.networked.server;
 import dev.networked.common.NetworkedCommon;
 import dev.networked.server.claims.ItemClaims;
 import dev.networked.server.clock.ServerClocks;
+import dev.networked.server.clock.TickBroadcast;
 import dev.networked.server.compat.Tt20;
 import dev.networked.server.dev.NetworkedCommand;
 import dev.networked.server.dev.LagSimulator;
+import dev.networked.server.lane.Arrival;
 import dev.networked.server.lane.PlayerLane;
+import dev.networked.server.motion.MobPaths;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
@@ -23,8 +26,11 @@ public final class NetworkedServer {
         NetworkedCommon.setServerHooks(ItemClaims::onClaimItem);
 
         NeoForge.EVENT_BUS.register(ServerClocks.class);
+        NeoForge.EVENT_BUS.register(TickBroadcast.class);
+        NeoForge.EVENT_BUS.register(MobPaths.class);
         NeoForge.EVENT_BUS.register(ItemClaims.class);
         NeoForge.EVENT_BUS.register(PlayerLane.class);
+        NeoForge.EVENT_BUS.register(Arrival.class);
         NeoForge.EVENT_BUS.register(Tt20.class);
         NeoForge.EVENT_BUS.register(LagSimulator.class);
 

@@ -21,8 +21,8 @@ picking up an item waits for the next tick. When two players want the same item,
 | Module | Jar | Package | Contents |
 |---|---|---|---|
 | `common` | bundled in both | `dev.networked.common` | Payloads, `ServerHooks`, `ClientHooks` |
-| `server` | `networked-server` | `dev.networked.server` | Player lane, player ticks, clock, mining, claims, lag simulator |
-| `client` | `networked-client` | `dev.networked.client` | Prediction display and undo |
+| `server` | `networked-server` | `dev.networked.server` | Player lane, player ticks, clock, mining, claims, mob paths, lag simulator |
+| `client` | `networked-client` | `dev.networked.client` | Prediction display and undo, smooth motion |
 | `selftest` | never released | `dev.networked.selftest` | Tests that need a running game |
 
 Packages must not be split across modules: NeoForge crashes if two loaded mods share a package.
@@ -66,6 +66,40 @@ entities. `Sight` does it once per tick, and at once when the player enters anot
 time as the rest of Networked needs.
 
 `Cost` measures the work that only exists because of Networked, for `/networked status`.
+
+### Moving during a freeze
+
+After a freeze, all the movement of that time arrives at once. Vanilla measures it against one tick and puts the player back
+after about 10 blocks, or 17 with an elytra. `MoveAllowance` knows how long the server did not look, and allows that many
+more packets, or that much more way for a vehicle.
+
+### Moving into a chunk that is not ready
+
+Vanilla stops the whole server until the chunk is there. That was nearly every freeze over 150 ms when three players flew
+over new land on 4 threads: 3 to 4 s out of 22 s, and up to 1.7 s at once. Now only that player waits:
+
+- `Destination` looks at the same chunks as vanilla. If one is missing, it asks for it without waiting. Vanilla only loads
+  what is around the last movement it handled, so without this, a player held right after a teleport would wait for nothing.
+- `HeldPackets` keeps the movement and everything the player does after it, in order. The lane tries again at every safe
+  point and at the end of every tick. Keep-alives and what brings the chunks are never held.
+- The client stands still in a missing chunk by itself, so nobody is put back. What it did send counts for `MoveAllowance`.
+- After 10 s, vanilla handles the packet and waits, as without Networked.
+
+Not covered: passengers walking on Sable's ships, and mods or blocks that look into a missing chunk. Vaults and trial spawners
+do that when they stand at the edge of one.
+
+### Teleports and portals
+
+These stopped the server for longer than movement: for 3 s when three players teleported into new land, and for almost 5 s
+when a portal needed a new exit.
+
+- A teleported player is at the destination at once, so that commands and other mods see the right place. NeoForge waits for
+  the chunk there, vanilla does not, and `EntityMixin` skips that wait for players.
+- `Arrival` skips the player's ticks until the chunks around them are ready, for at most 10 s. `HeldPackets` holds what they do.
+  It also asks for the whole view at once, which vanilla only does when it handles the next movement.
+- `PortalExit` loads the other side while the player still stands in the portal, because vanilla has to look at blocks there
+  before it knows where the player comes out. Other mods' portals work as before.
+- The dragon fight asks whether its chunks are loaded, but vanilla waited for them. `EndDragonFightMixin` only looks.
 
 ### Mods that do world work in player ticks
 
@@ -151,6 +185,58 @@ thread. Among honest players the claim that *arrives* first wins, so a low ping 
 - Hide the item entity while predicted or granted, and show it again on `DENIED`, `TOO_EARLY` or `REVOKED`.
 - Do not claim if the server lacks the channel, the player is a spectator, or the inventory cannot take any of it.
 - One claim per entity at a time. Back off after a denial so the client does not send a claim every tick.
+
+## Smooth motion
+
+Vanilla's client moves an entity to each new place within three of its own ticks. At 5 TPS the next place comes after twelve,
+so mobs stop and go. A freeze, such as from making new chunks, is worse: the server then does the ticks it missed all at
+once, and mobs jump. The client therefore shows mobs and other players by the server's time:
+
+1. The server sends `ServerTick` after every tick. What the tick changed was sent before it.
+2. `ServerPace` turns this into an even estimate of the tick that the server is at. In a freeze it goes on, because the
+   server will catch up: at full speed for mobs, which do in the end what they did not do in the freeze, and ever slower for
+   players, who turn whenever they like.
+3. `MotionPath` has the places of one entity by tick. It is shown one update behind the server (three ticks for mobs, two for
+   players), so that it can move evenly to the next place. On a healthy server this looks the same as vanilla.
+4. In a freeze the next place is missing, so it is guessed. A mob walks on along the path that the server has planned for it,
+   and stops at the end (`Route`). It walks at its usual speed, and turns and gathers speed as in vanilla. A mob that is after
+   somebody then goes on towards its target, wherever the client shows that, once the target has moved a block away. Until
+   then vanilla gives the mob no new path. Without a path it goes on in the same direction, but slows down and stops soon, because it may do anything next.
+   Players do not slow down. Such a blind guess stops at blocks and never goes up, as that is mostly a jump. A mob that the
+   server was silent about stands still, and is not guessed.
+5. When the server disagrees with the guess, the entity does not jump to its real place. The error shrinks by 25% each tick, or
+   by 15% for players.
+
+The client could not find out the paths by running the AI of the mobs itself. What a mob wants depends on dice that only the
+server has, and the client does not even load the goals. So `MobPaths` sends the next 16 blocks, which of the first two is next,
+and the target whenever a mob changes its mind, and the next part of a long path before it runs out. From then on, the client
+counts by itself which block is next, with vanilla's rule and the places that vanilla sends anyway.
+
+`ServerTick` takes the paths along, because the name of a message takes more bytes than most paths. `MobPathsCodec` writes the
+start of a path as the way from the start of the previous one, and each further block in one byte if it touches the one before.
+The client reads back exactly what the server wrote. With 56 busy mobs, `ServerTick` takes about 0.9 kB per second and player,
+paths included.
+
+Five minutes of 56 mobs of 13 kinds, recorded without lag and replayed with freezes. This is the average distance in blocks
+from where the mob is without lag, for mobs that move:
+
+| Freeze | During it, vanilla | During it, now | In the second after it, vanilla | In the second after it, now |
+|---|---|---|---|---|
+| 0.5 s | 0.98 | 0.70 | 0.45 | 0.44 |
+| 1.2 s | 1.43 | 0.92 | 0.47 | 0.47 |
+| 2 s | 1.86 | 1.17 | 0.49 | 0.57 |
+
+So mobs are back in place about as soon as in vanilla, but their biggest step is 0.42 blocks instead of 0.76 after 1.2 s. Mobs
+that hop without a path, such as slimes, gain little. So do mobs in a fight, because a hit during the freeze cannot be known.
+
+Players go on moving in real time while the server is frozen, and mobs do not. One update then brings all the way that a player
+made in the meantime. `MotionPath` spreads it over the time it really took, or the player would dash there and overshoot.
+
+The price: at 5 TPS mobs and players are seen up to 0.6 s late instead of 0.15 to 0.6 s. For mobs this is as many blocks as on
+a healthy server, because they are slow too.
+
+This changes only what is shown, in `LivingEntity.lerpTo`. Left as in vanilla: items, arrows, boats, minecarts, passengers, and
+everything on Sable's ships. Sable sends those places as places on the ship, which are very far away, so they are easy to tell.
 
 ## Changing the protocol
 

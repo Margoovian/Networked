@@ -148,20 +148,33 @@ public final class PlayerLane {
                 continue;
             }
 
+            boolean isFree = task.kind == PacketKind.UPKEEP;
+
             // One player's packets always stay in order, so whatever follows a held packet is held too.
-            if (task.kind == PacketKind.WAITS || heldSenders.contains(task.sender)) {
+            if (!isFree && (task.kind == PacketKind.WAITS || heldSenders.contains(task.sender))) {
                 heldSenders.add(task.sender);
                 continue;
             }
 
             server.doRunTask(task);
-            tasks.remove();
+
+            if (task.isDone()) {
+                tasks.remove();
+            } else {
+                heldSenders.add(task.sender);
+            }
         }
+    }
+
+    /** Whether its sender has to wait for a chunk first. */
+    static boolean mustWait(LaneTask task) {
+        HeldPackets heldPackets = ((PlayerTicks.Owner) task.sender).networked$heldPackets();
+        return task.kind != PacketKind.UPKEEP && heldPackets.holds(task);
     }
 
     static void perform(LaneTask task, Runnable work) {
         // Also when vanilla's queue gets here first, so that results never wait for the next tick.
-        if (task.kind == PacketKind.QUIET || !maySendResults(task.sender)) {
+        if (task.kind != PacketKind.ACTION && task.kind != PacketKind.WAITS || !maySendResults(task.sender)) {
             handle(work);
         } else {
             Results.sendAfter(task.sender, () -> handle(work));
@@ -198,8 +211,18 @@ public final class PlayerLane {
     /** Drops what vanilla's queue has already run. */
     @SubscribeEvent
     static void afterTick(ServerTickEvent.Post event) {
+        runHeld(event.getServer());
         WAITING.removeIf(LaneTask::isDone);
         Cost.onTick();
+    }
+
+    /** Vanilla's queue no longer has them, and {@link #runWaiting} leaves out some that have to wait for the end of a tick. */
+    private static void runHeld(MinecraftServer server) {
+        for (LaneTask task : WAITING) {
+            if (task.isHeld()) {
+                server.doRunTask(task);
+            }
+        }
     }
 
     @SubscribeEvent

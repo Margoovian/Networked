@@ -32,6 +32,10 @@ public final class PlayerTicks {
         TickDebt networked$debt();
 
         RateLimiter networked$resultsLimiter();
+
+        HeldPackets networked$heldPackets();
+
+        Arrival networked$arrival();
     }
 
     private static final TickBudget BUDGET = new TickBudget(System.nanoTime());

@@ -9,6 +9,7 @@
     "ClientPacketListenerMixin",
     "EntityRenderDispatcherMixin",
     "InventoryMixin",
+    "LivingEntityMixin",
     "LocalPlayerMixin",
     "MultiPlayerGameModeMixin"
   ],

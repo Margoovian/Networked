@@ -14,6 +14,24 @@ Tested on 2026-12-26, on Minecraft 1.21.1. "Works" means that all game tests and
 | TT20 0.9.4 | Works. Networked keeps the time of players, and TT20 speeds up the rest of the world |
 | Async 0.2.0-alpha | **Do not combine.** Items get lost, also with all of Networked's settings off |
 
+Smooth motion was added later and tested on 2026-12-29, with all of the first two rows, C2ME and TT20 together, and with the
+ship mods below. A real client watched 12 pigs and a player, with every other setting on:
+
+| Biggest jump within one client tick, in blocks | `smoothMotion` off | `smoothMotion` on |
+|---|---|---|
+| Pigs, freezes of 0.4 to 1.2 s | 2.8 | 0.7 |
+| Player, freezes of 0.4 to 1.2 s | 1.7 | 0.9 |
+| Player, 5 TPS | 0.57 | 0.22 |
+
+At 5 TPS, pigs stood still in 75% of the client ticks without it, and in none with it. Set it to false if mobs look wrong
+with another mod.
+
+Mob paths (`sendMobPaths`) came after these measurements. All game tests pass with the same mods, and the action test passes with
+the first two rows, C2ME and TT20 together. Not tested: a real client with mob paths and ships. Paths on ships are given in
+places on the ship, so clients do not use them.
+
+Sable 2.0.6 comes with Veil 4.3.2, which does not start together with Sodium 0.8.15. That has nothing to do with Networked.
+
 ## Moving ships and FTB Ultimine
 
 Tested on 2026-12-26 with Networked 0.3.1 and simulated players, on a server without a window. Not tested: a real client on a
