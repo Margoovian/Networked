@@ -7,6 +7,8 @@
     "ChunkHolderMixin",
     "ChunkMapAccessor",
     "ConnectionMixin",
+    "EndDragonFightMixin",
+    "EntityMixin",
     "HopperBlockEntityMixin",
     "ItemEntityMixin",
     "LevelMixin",

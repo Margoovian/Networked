@@ -1,11 +1,14 @@
 package dev.networked.server.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.networked.server.RateLimiter;
 import dev.networked.server.ServerConfig;
 import dev.networked.server.clock.Timestamped;
+import dev.networked.server.lane.Arrival;
+import dev.networked.server.lane.HeldPackets;
 import dev.networked.server.lane.MoveAllowance;
 import dev.networked.server.lane.PlayerLane;
 import dev.networked.server.lane.PlayerTicks;
@@ -34,6 +37,18 @@ abstract class ServerGamePacketListenerImplMixin implements PlayerTicks.Owner {
     @Shadow
     public ServerPlayer player;
 
+    @Shadow
+    private boolean clientIsFloating;
+
+    @Shadow
+    private boolean clientVehicleIsFloating;
+
+    @Unique
+    private final HeldPackets networked$heldPackets = new HeldPackets();
+
+    @Unique
+    private final Arrival networked$arrival = new Arrival();
+
     @Unique
     private final TickDebt networked$debt = new TickDebt();
 
@@ -56,8 +71,31 @@ abstract class ServerGamePacketListenerImplMixin implements PlayerTicks.Owner {
         return this.networked$resultsLimiter;
     }
 
+    @Override
+    public HeldPackets networked$heldPackets() {
+        return this.networked$heldPackets;
+    }
+
+    @Override
+    public Arrival networked$arrival() {
+        return this.networked$arrival;
+    }
+
+    @WrapWithCondition(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;doTick()V"))
+    private boolean networked$canTick(ServerPlayer player) {
+        return this.networked$arrival.isOver(player);
+    }
+
     @Inject(method = "tick", at = @At("HEAD"))
     private void networked$onTick(CallbackInfo callback) {
+        this.networked$heldPackets.onTick();
+
+        if (!this.networked$heldPackets.isEmpty()) {
+            // Vanilla would kick a player for flying whom Networked keeps in the air.
+            this.clientIsFloating = false;
+            this.clientVehicleIsFloating = false;
+        }
+
         if (PlayerTicks.isExtra()) {
             return;
         }
@@ -99,8 +137,12 @@ abstract class ServerGamePacketListenerImplMixin implements PlayerTicks.Owner {
             return 0;
         }
 
+        long now = System.nanoTime();
         long nanosPerTick = this.player.server.tickRateManager().nanosecondsPerTick();
-        return this.networked$moveAllowance.ticks(System.nanoTime(), nanosPerTick);
+        int ticksFrozen = this.networked$moveAllowance.ticks(now, nanosPerTick);
+        int ticksHeld = this.networked$heldPackets.ticksHeld(now, nanosPerTick);
+
+        return Math.max(ticksFrozen, ticksHeld);
     }
 
     /**

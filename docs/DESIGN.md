@@ -73,6 +73,33 @@ After a freeze, all the movement of that time arrives at once. Vanilla measures 
 after about 10 blocks, or 17 with an elytra. `MoveAllowance` knows how long the server did not look, and allows that many
 more packets, or that much more way for a vehicle.
 
+### Moving into a chunk that is not ready
+
+Vanilla stops the whole server until the chunk is there. That was nearly every freeze over 150 ms when three players flew
+over new land on 4 threads: 3 to 4 s out of 22 s, and up to 1.7 s at once. Now only that player waits:
+
+- `Destination` looks at the same chunks as vanilla. If one is missing, it asks for it without waiting. Vanilla only loads
+  what is around the last movement it handled, so without this, a player held right after a teleport would wait for nothing.
+- `HeldPackets` keeps the movement and everything the player does after it, in order. The lane tries again at every safe
+  point and at the end of every tick. Keep-alives and what brings the chunks are never held.
+- The client stands still in a missing chunk by itself, so nobody is put back. What it did send counts for `MoveAllowance`.
+- After 10 s, vanilla handles the packet and waits, as without Networked.
+
+Not covered: passengers walking on Sable's ships, and mods or blocks that look into a missing chunk. Vaults and trial spawners
+do that when they stand at the edge of one.
+
+### Teleports and portals
+
+These stopped the server for longer than movement: for 3 s when three players teleported into new land, and for almost 5 s
+when a portal needed a new exit.
+
+- A teleported player is at the destination at once, so that commands and other mods see the right place. NeoForge waits for
+  the chunk there, vanilla does not, and `EntityMixin` skips that wait for players.
+- `Arrival` skips the player's ticks until the chunks around them are ready, for at most 10 s. `HeldPackets` holds what they do.
+- `PortalExit` loads the other side while the player still stands in the portal, because vanilla has to look at blocks there
+  before it knows where the player comes out. Other mods' portals work as before.
+- The dragon fight asks whether its chunks are loaded, but vanilla waited for them. `EndDragonFightMixin` only looks.
+
 ### Mods that do world work in player ticks
 
 Waves looks for a shore near each player at certain world times, and the server waits for it, for up to 275 ms. World time

@@ -29,6 +29,11 @@ public final class ServerConfig {
                     "slow servers with many players and entities faster.")
             .define("cheapMovement", true);
 
+    public static final ModConfigSpec.BooleanValue HOLD_AT_MISSING_CHUNKS = BUILDER
+            .comment("When a player moves, teleports or goes through a portal into chunks that are not ready, let only that player wait",
+                    "for them, and not the whole server. Movement also needs playerLane.")
+            .define("holdAtMissingChunks", true);
+
     public static final ModConfigSpec.BooleanValue SEND_MOB_PATHS = BUILDER
             .comment("Tell clients where mobs plan to walk and whom they are after, so that they can show it while the server is frozen.")
             .define("sendMobPaths", true);

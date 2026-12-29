@@ -7,6 +7,7 @@ import dev.networked.server.clock.TickBroadcast;
 import dev.networked.server.compat.Tt20;
 import dev.networked.server.dev.NetworkedCommand;
 import dev.networked.server.dev.LagSimulator;
+import dev.networked.server.lane.Arrival;
 import dev.networked.server.lane.PlayerLane;
 import dev.networked.server.motion.MobPaths;
 import net.neoforged.fml.ModContainer;
@@ -29,6 +30,7 @@ public final class NetworkedServer {
         NeoForge.EVENT_BUS.register(MobPaths.class);
         NeoForge.EVENT_BUS.register(ItemClaims.class);
         NeoForge.EVENT_BUS.register(PlayerLane.class);
+        NeoForge.EVENT_BUS.register(Arrival.class);
         NeoForge.EVENT_BUS.register(Tt20.class);
         NeoForge.EVENT_BUS.register(LagSimulator.class);
 

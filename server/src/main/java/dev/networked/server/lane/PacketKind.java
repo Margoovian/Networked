@@ -30,6 +30,9 @@ enum PacketKind {
     /** Handled during the tick, but too frequent and too dull to send anything for. */
     QUIET,
 
+    /** Like quiet ones, but not even held back for a chunk, because it keeps the connection alive or brings the chunks. */
+    UPKEEP,
+
     /** Can change far more than one player does, so it waits for the end of the tick, as does all its sender does next. */
     WAITS;
 
@@ -40,10 +43,10 @@ enum PacketKind {
             case ServerboundPaddleBoatPacket ignored -> QUIET;
             case ServerboundPlayerInputPacket ignored -> QUIET;
             case ServerboundAcceptTeleportationPacket ignored -> QUIET;
-            case ServerboundChunkBatchReceivedPacket ignored -> QUIET;
-            case ServerboundClientInformationPacket ignored -> QUIET;
-            case ServerboundKeepAlivePacket ignored -> QUIET;
-            case ServerboundPongPacket ignored -> QUIET;
+            case ServerboundChunkBatchReceivedPacket ignored -> UPKEEP;
+            case ServerboundClientInformationPacket ignored -> UPKEEP;
+            case ServerboundKeepAlivePacket ignored -> UPKEEP;
+            case ServerboundPongPacket ignored -> UPKEEP;
 
             case ServerboundChatCommandPacket ignored -> WAITS;
             case ServerboundChatCommandSignedPacket ignored -> WAITS;
