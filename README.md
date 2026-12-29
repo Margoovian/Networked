@@ -1,6 +1,6 @@
 ![Networked! For servers with way too many cows](branding/banners/banner-farm.jpg)
 
-# Networked! (prototype)
+# Networked!
 
 A NeoForge mod that makes a slow server feel normal to play on, including for actions from other mods. It does not raise
 the TPS, but players no longer have to wait for the next tick. The server keeps the final say.
