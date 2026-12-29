@@ -107,8 +107,15 @@ final class MotionPath {
 
         for (PositionStep corner : steps.subList(0, steps.size() - 1)) {
             ticksUntilCorner += corner.tickOffset();
+            int tick = this.tickInProgress() - ticks + ticksUntilCorner;
+
+            // Vanilla never goes back that far, but a mod that sends updates less often may.
+            if (tick <= this.last().tick()) {
+                continue;
+            }
+
             Placement turned = start.plus(way.scale((double) ticksUntilCorner / ticks));
-            this.addAt(this.tickInProgress() - ticks + ticksUntilCorner, turned.withPosition(corner.position()), shown);
+            this.addAt(tick, turned.withPosition(corner.position()), shown);
         }
     }
 
