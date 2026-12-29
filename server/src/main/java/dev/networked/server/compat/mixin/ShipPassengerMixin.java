@@ -16,8 +16,11 @@ abstract class ShipPassengerMixin implements ShipPassenger {
 
     @WrapMethod(method = "tick")
     private void networked$moveAlongOnce(Operation<Void> tick) {
-        long move = Ships.latestMove((ServerPlayer) (Object) this);
-        Ships.run(move != 0 && move == this.networked$movedAlongWith, tick::call);
+        long latestMove = Ships.latestMove((ServerPlayer) (Object) this);
+        boolean isOnShip = latestMove != 0;
+        boolean alreadyMovedAlong = isOnShip && latestMove == this.networked$movedAlongWith;
+
+        Ships.run(alreadyMovedAlong, tick::call);
         this.networked$isInPlace();
     }
 

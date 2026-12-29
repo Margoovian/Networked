@@ -11,6 +11,7 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 public final class LaneTask extends TickTask {
     final ServerGamePacketListenerImpl sender;
     final PacketKind kind;
+
     /** Server thread only. */
     private boolean done;
 
@@ -29,6 +30,7 @@ public final class LaneTask extends TickTask {
         if (this.done) {
             return;
         }
+
         this.done = true;
         PlayerLane.perform(this, super::run);
     }

@@ -2,13 +2,14 @@ package dev.networked.selftest;
 
 import dev.networked.server.ServerConfig;
 import dev.networked.server.lane.PlayerLane;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
-import java.util.stream.IntStream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.GameTestSequence;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundBlockChangedAckPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
@@ -16,6 +17,7 @@ import net.minecraft.network.protocol.game.ServerboundChatCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -25,6 +27,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.state.properties.AttachFace;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -36,104 +39,111 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class LaneGameTests {
     private static final BlockPos LEVER = new BlockPos(4, 2, 4);
 
-    private static MockClient playerAtLever(GameTestHelper h) {
-        floor(h);
-        h.setBlock(LEVER, Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR));
-        return new MockClient(h.getLevel(), "lane", h.absoluteVec(new Vec3(4.5, 2, 2.5)));
-    }
-
-    private static void floor(GameTestHelper h) {
-        BlockPos.betweenClosed(0, 1, 0, 8, 1, 8).forEach(pos -> h.setBlock(pos, Blocks.STONE));
-    }
-
-    private static Packet<?> use(GameTestHelper h, BlockPos pos, int sequence) {
-        BlockPos at = h.absolutePos(pos);
-        return new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(at), Direction.UP, at, false), sequence);
-    }
-
-    private static boolean isOn(GameTestHelper h) {
-        return h.getBlockState(LEVER).getValue(LeverBlock.POWERED);
-    }
-
-    private static void reachSafePoint(GameTestHelper h) {
-        PlayerLane.useEverySafePoint(true);
-        try {
-            PlayerLane.safePoint(h.getLevel());
-        } finally {
-            PlayerLane.useEverySafePoint(false);
-        }
-    }
+    private static final int STRESS_PLAYERS = 4;
+    private static final int STRESS_DIRT_PER_PLAYER = 64;
+    private static final int STRESS_DIRT = STRESS_PLAYERS * STRESS_DIRT_PER_PLAYER;
+    private static final int STRESS_CHICKENS = 12;
+    private static final int STRESS_TICKS = 200;
+    private static final int STRESS_ACTIONS_PER_TICK = 6;
 
     @GameTest(template = "empty", batch = "lane")
-    public static void actionHappensDuringTheTick(GameTestHelper h) {
-        MockClient c = playerAtLever(h);
-        h.startSequence().thenIdle(3).thenExecute(() -> {
-            c.received.clear();
-            c.send(use(h, LEVER, 7));
-            c.awaitNetwork();
-            h.assertTrue(!isOn(h), "The network thread must not touch the world");
-            reachSafePoint(h);
-            h.assertTrue(isOn(h), "The lever should be on");
-            List<Object> answers = c.received.stream()
-                    .filter(p -> p instanceof ClientboundBlockUpdatePacket u && u.getPos().equals(h.absolutePos(LEVER)) || p instanceof ClientboundBlockChangedAckPacket).toList();
-            h.assertTrue(answers.size() == 2 && answers.getFirst() instanceof ClientboundBlockUpdatePacket
-                    && answers.getLast() instanceof ClientboundBlockChangedAckPacket ack && ack.sequence() == 7, "Block first, then the answer: " + answers);
-        }).thenIdle(3).thenExecute(() -> {
-            h.assertTrue(isOn(h), "The action ran a second time");
-            c.leave();
-        }).thenSucceed();
+    public static void actionHappensDuringTheTick(GameTestHelper helper) {
+        MockClient client = playerAtLever(helper);
+
+        helper.startSequence()
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    client.received.clear();
+
+                    client.send(useBlock(helper, LEVER, 7));
+                    client.awaitNetwork();
+                    helper.assertTrue(!isLeverOn(helper), "The network thread must not touch the world");
+
+                    reachSafePoint(helper);
+                    helper.assertTrue(isLeverOn(helper), "The lever should be on");
+
+                    List<Object> answers = client.received.stream()
+                            .filter(packet -> isAnswerToLeverUse(helper, packet))
+                            .toList();
+                    helper.assertTrue(isBlockThenAck(answers, 7), "Block first, then the answer: " + answers);
+                })
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    helper.assertTrue(isLeverOn(helper), "The action ran a second time");
+                    client.leave();
+                })
+                .thenSucceed();
     }
 
     /** What a player does after a command may depend on it. */
     @GameTest(template = "empty", batch = "lane")
-    public static void nothingOvertakesACommand(GameTestHelper h) {
-        MockClient c = playerAtLever(h);
-        h.startSequence().thenIdle(3).thenExecute(() -> {
-            c.send(new ServerboundChatCommandPacket("list"));
-            c.send(use(h, LEVER, 1));
-            c.awaitNetwork();
-            reachSafePoint(h);
-            h.assertTrue(!isOn(h), "The lever overtook the command");
-        }).thenIdle(3).thenExecute(() -> {
-            h.assertTrue(isOn(h), "The lever was forgotten");
-            c.leave();
-        }).thenSucceed();
+    public static void nothingOvertakesACommand(GameTestHelper helper) {
+        MockClient client = playerAtLever(helper);
+
+        helper.startSequence()
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    client.send(new ServerboundChatCommandPacket("list"));
+                    client.send(useBlock(helper, LEVER, 1));
+                    client.awaitNetwork();
+                    reachSafePoint(helper);
+
+                    helper.assertTrue(!isLeverOn(helper), "The lever overtook the command");
+                })
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    helper.assertTrue(isLeverOn(helper), "The lever was forgotten");
+                    client.leave();
+                })
+                .thenSucceed();
     }
 
     @GameTest(template = "empty", batch = "laneoff")
-    public static void switchedOffMeansVanilla(GameTestHelper h) {
-        MockClient c = playerAtLever(h);
-        h.startSequence().thenIdle(3).thenExecute(() -> {
-            ServerConfig.PLAYER_LANE.set(false);
-            try {
-                c.send(use(h, LEVER, 1));
-                c.awaitNetwork();
-                reachSafePoint(h);
-                h.assertTrue(!isOn(h), "Handled during the tick although it is off");
-            } finally {
-                ServerConfig.PLAYER_LANE.set(true);
-            }
-        }).thenIdle(3).thenExecute(() -> {
-            h.assertTrue(isOn(h), "Vanilla should have handled it");
-            c.leave();
-        }).thenSucceed();
+    public static void switchedOffMeansVanilla(GameTestHelper helper) {
+        MockClient client = playerAtLever(helper);
+
+        helper.startSequence()
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    ServerConfig.PLAYER_LANE.set(false);
+
+                    try {
+                        client.send(useBlock(helper, LEVER, 1));
+                        client.awaitNetwork();
+                        reachSafePoint(helper);
+
+                        helper.assertTrue(!isLeverOn(helper), "Handled during the tick although it is off");
+                    } finally {
+                        ServerConfig.PLAYER_LANE.set(true);
+                    }
+                })
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    helper.assertTrue(isLeverOn(helper), "Vanilla should have handled it");
+                    client.leave();
+                })
+                .thenSucceed();
     }
 
     /** No tick passes for the cow in this test, as in one very slow tick. */
     @GameTest(template = "empty", batch = "laneslow")
-    public static void mobsCanBeHitAgainAfterHalfASecond(GameTestHelper h) throws InterruptedException {
-        MockClient c = playerAtLever(h);
-        LivingEntity cow = h.spawnWithNoFreeWill(EntityType.COW, 6, 2, 6);
-        var source = c.player.damageSources().playerAttack(c.player);
-        cow.hurt(source, 1);
-        cow.hurt(source, 1);
-        float soon = cow.getHealth();
+    public static void mobsCanBeHitAgainAfterHalfASecond(GameTestHelper helper) throws InterruptedException {
+        MockClient client = playerAtLever(helper);
+        LivingEntity cow = helper.spawnWithNoFreeWill(EntityType.COW, 6, 2, 6);
+        DamageSource playerAttack = client.player.damageSources().playerAttack(client.player);
+
+        cow.hurt(playerAttack, 1);
+        cow.hurt(playerAttack, 1);
+        float healthAtOnce = cow.getHealth();
+
         Thread.sleep(600);
-        cow.hurt(source, 1);
-        float later = cow.getHealth();
-        c.leave();
-        h.assertTrue(soon == 9 && later == 8, "Health was " + soon + " at once and " + later + " after 0.6 s");
-        h.succeed();
+        cow.hurt(playerAttack, 1);
+        float healthLater = cow.getHealth();
+
+        client.leave();
+        helper.assertTrue(healthAtOnce == 9 && healthLater == 8,
+                "Health was " + healthAtOnce + " at once and " + healthLater + " after 0.6 s");
+        helper.succeed();
     }
 
     /**
@@ -141,62 +151,175 @@ public final class LaneGameTests {
      * them. No item may be lost or doubled.
      */
     @GameTest(template = "empty", batch = "lanestress", timeoutTicks = 400)
-    public static void nothingIsLostUnderStress(GameTestHelper h) {
-        floor(h);
+    public static void nothingIsLostUnderStress(GameTestHelper helper) {
+        layFloor(helper);
         List<BlockPos> hoppers = List.of(new BlockPos(2, 2, 6), new BlockPos(6, 2, 6), new BlockPos(4, 2, 1));
-        hoppers.forEach(pos -> h.setBlock(pos, Blocks.HOPPER));
-        for (int i = 0; i < 12; i++) {
-            h.spawn(EntityType.CHICKEN, 1 + i % 6, 3, 2 + i % 4);
-        }
-        List<MockClient> players = IntStream.range(0, 4)
-                .mapToObj(i -> new MockClient(h.getLevel(), "stress" + i, h.absoluteVec(new Vec3(3.5 + i % 2, 2, 3.5 + i / 2)))).toList();
-        players.forEach(c -> c.player.getInventory().setItem(0, new ItemStack(Items.DIRT, 64)));
+        hoppers.forEach(position -> helper.setBlock(position, Blocks.HOPPER));
+        spawnChickens(helper);
+        List<MockClient> players = joinWithDirt(helper);
+
         Random random = new Random(42);
-        int[] worked = new int[1];
+        int[] ticksWithDirtOutOfHands = new int[1];
         PlayerLane.useEverySafePoint(true);
-        var sequence = h.startSequence();
-        for (int tick = 0; tick < 200; tick++) {
+        GameTestSequence sequence = helper.startSequence();
+
+        for (int tick = 0; tick < STRESS_TICKS; tick++) {
             sequence.thenExecuteAfter(1, () -> {
-                for (MockClient c : players) {
-                    for (int i = 0; i < 6; i++) {
-                        act(h, c, random);
-                    }
+                everyoneActsAtRandom(helper, players, random);
+
+                int total = countAllDirt(helper, players, hoppers);
+
+                if (countHeldDirt(players) < STRESS_DIRT) {
+                    ticksWithDirtOutOfHands[0]++;
                 }
-                int total = total(h, players, hoppers);
-                worked[0] += players.stream().mapToInt(c -> c.count(Items.DIRT)).sum() < 256 ? 1 : 0;
-                if (total != 256) {
+
+                if (total != STRESS_DIRT) {
                     PlayerLane.useEverySafePoint(false);
-                    h.fail("There are " + total + " dirt instead of 256");
+                    helper.fail("There are " + total + " dirt instead of " + STRESS_DIRT);
                 }
             });
         }
-        sequence.thenExecute(() -> {
-            PlayerLane.useEverySafePoint(false);
-            players.forEach(MockClient::leave);
-            h.assertTrue(worked[0] > 100, "Hardly anything happened");
-        }).thenSucceed();
+
+        sequence
+                .thenExecute(() -> {
+                    PlayerLane.useEverySafePoint(false);
+                    players.forEach(MockClient::leave);
+                    helper.assertTrue(ticksWithDirtOutOfHands[0] > STRESS_TICKS / 2, "Hardly anything happened");
+                })
+                .thenSucceed();
     }
 
-    private static void act(GameTestHelper h, MockClient c, Random random) {
-        BlockPos nowhere = BlockPos.ZERO;
-        List<ItemEntity> items = h.getLevel().getEntitiesOfClass(ItemEntity.class, h.getBounds().inflate(4), e -> e.getItem().is(Items.DIRT));
+    // The lever tests
+
+    private static MockClient playerAtLever(GameTestHelper helper) {
+        layFloor(helper);
+        helper.setBlock(LEVER, Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR));
+        return new MockClient(helper.getLevel(), "lane", helper.absoluteVec(new Vec3(4.5, 2, 2.5)));
+    }
+
+    private static void layFloor(GameTestHelper helper) {
+        BlockPos.betweenClosed(0, 1, 0, 8, 1, 8).forEach(position -> helper.setBlock(position, Blocks.STONE));
+    }
+
+    private static Packet<?> useBlock(GameTestHelper helper, BlockPos position, int sequence) {
+        BlockPos absolute = helper.absolutePos(position);
+        BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(absolute), Direction.UP, absolute, false);
+        return new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND, hit, sequence);
+    }
+
+    private static boolean isLeverOn(GameTestHelper helper) {
+        return helper.getBlockState(LEVER).getValue(LeverBlock.POWERED);
+    }
+
+    private static void reachSafePoint(GameTestHelper helper) {
+        PlayerLane.useEverySafePoint(true);
+
+        try {
+            PlayerLane.safePoint(helper.getLevel());
+        } finally {
+            PlayerLane.useEverySafePoint(false);
+        }
+    }
+
+    private static boolean isAnswerToLeverUse(GameTestHelper helper, Object packet) {
+        if (packet instanceof ClientboundBlockUpdatePacket update) {
+            return update.getPos().equals(helper.absolutePos(LEVER));
+        }
+
+        return packet instanceof ClientboundBlockChangedAckPacket;
+    }
+
+    private static boolean isBlockThenAck(List<Object> answers, int sequence) {
+        if (answers.size() != 2) {
+            return false;
+        }
+
+        boolean blockIsFirst = answers.getFirst() instanceof ClientboundBlockUpdatePacket;
+        boolean ackIsLast = answers.getLast() instanceof ClientboundBlockChangedAckPacket ack && ack.sequence() == sequence;
+        return blockIsFirst && ackIsLast;
+    }
+
+    // The stress test
+
+    private static void spawnChickens(GameTestHelper helper) {
+        for (int i = 0; i < STRESS_CHICKENS; i++) {
+            helper.spawn(EntityType.CHICKEN, 1 + i % 6, 3, 2 + i % 4);
+        }
+    }
+
+    /** The players stand in a square. Each has a stack of dirt in hand. */
+    private static List<MockClient> joinWithDirt(GameTestHelper helper) {
+        List<MockClient> players = new ArrayList<>();
+
+        for (int i = 0; i < STRESS_PLAYERS; i++) {
+            int column = i % 2;
+            int row = i / 2;
+            Vec3 position = helper.absoluteVec(new Vec3(3.5 + column, 2, 3.5 + row));
+            players.add(new MockClient(helper.getLevel(), "stress" + i, position));
+        }
+
+        players.forEach(client -> client.player.getInventory().setItem(0, new ItemStack(Items.DIRT, STRESS_DIRT_PER_PLAYER)));
+        return players;
+    }
+
+    private static void everyoneActsAtRandom(GameTestHelper helper, List<MockClient> players, Random random) {
+        for (MockClient client : players) {
+            for (int i = 0; i < STRESS_ACTIONS_PER_TICK; i++) {
+                actAtRandom(helper, client, random);
+            }
+        }
+    }
+
+    private static void actAtRandom(GameTestHelper helper, MockClient client, Random random) {
+        AABB surroundings = helper.getBounds().inflate(4);
+        List<ItemEntity> dirtNearby = helper.getLevel()
+                .getEntitiesOfClass(ItemEntity.class, surroundings, entity -> entity.getItem().is(Items.DIRT));
+
         switch (random.nextInt(4)) {
-            case 0 -> c.send(new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.DROP_ITEM, nowhere, Direction.DOWN));
-            case 1 -> c.send(new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.SWAP_ITEM_WITH_OFFHAND, nowhere, Direction.DOWN));
-            case 2 -> c.sendMove(h.absoluteVec(new Vec3(2 + random.nextDouble() * 5, 2, 2 + random.nextDouble() * 4)));
+            case 0 -> sendAction(client, ServerboundPlayerActionPacket.Action.DROP_ITEM);
+            case 1 -> sendAction(client, ServerboundPlayerActionPacket.Action.SWAP_ITEM_WITH_OFFHAND);
+            case 2 -> {
+                double x = 2 + random.nextDouble() * 5;
+                double z = 2 + random.nextDouble() * 4;
+                client.sendMove(helper.absoluteVec(new Vec3(x, 2, z)));
+            }
             default -> {
-                if (!items.isEmpty()) {
-                    c.sendClaim(items.get(random.nextInt(items.size())));
+                if (!dirtNearby.isEmpty()) {
+                    client.sendClaim(dirtNearby.get(random.nextInt(dirtNearby.size())));
                 }
             }
         }
     }
 
-    private static int total(GameTestHelper h, List<MockClient> players, List<BlockPos> hoppers) {
-        int held = players.stream().mapToInt(c -> c.count(Items.DIRT)).sum();
-        int lying = h.getLevel().getEntitiesOfClass(ItemEntity.class, h.getBounds().inflate(16), e -> e.isAlive() && e.getItem().is(Items.DIRT))
-                .stream().mapToInt(e -> e.getItem().getCount()).sum();
-        int stored = hoppers.stream().mapToInt(pos -> ((BaseContainerBlockEntity) h.getBlockEntity(pos)).countItem(Items.DIRT)).sum();
-        return held + lying + stored;
+    /** For actions on the held item, which have no block position. */
+    private static void sendAction(MockClient client, ServerboundPlayerActionPacket.Action action) {
+        client.send(new ServerboundPlayerActionPacket(action, BlockPos.ZERO, Direction.DOWN));
+    }
+
+    private static int countAllDirt(GameTestHelper helper, List<MockClient> players, List<BlockPos> hoppers) {
+        return countHeldDirt(players) + countLyingDirt(helper) + countStoredDirt(helper, hoppers);
+    }
+
+    private static int countHeldDirt(List<MockClient> players) {
+        return players.stream().mapToInt(client -> client.count(Items.DIRT)).sum();
+    }
+
+    private static int countLyingDirt(GameTestHelper helper) {
+        AABB surroundings = helper.getBounds().inflate(16);
+        List<ItemEntity> lyingDirt = helper.getLevel()
+                .getEntitiesOfClass(ItemEntity.class, surroundings, entity -> entity.isAlive() && entity.getItem().is(Items.DIRT));
+
+        return lyingDirt.stream().mapToInt(entity -> entity.getItem().getCount()).sum();
+    }
+
+    private static int countStoredDirt(GameTestHelper helper, List<BlockPos> hoppers) {
+        int stored = 0;
+
+        for (BlockPos position : hoppers) {
+            BaseContainerBlockEntity hopper = helper.getBlockEntity(position);
+            stored += hopper.countItem(Items.DIRT);
+        }
+
+        return stored;
     }
 }

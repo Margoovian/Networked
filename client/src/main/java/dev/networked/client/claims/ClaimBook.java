@@ -12,24 +12,35 @@ import org.jetbrains.annotations.Nullable;
 /** Which dropped items this client has claimed, and when it may claim an item again. Times are in milliseconds. */
 final class ClaimBook {
     static final long ANSWER_TIMEOUT = 3_000;
+
     /** Longer, because the server hands the item over on its main thread, which may be the slow one. */
     static final long COMMIT_TIMEOUT = 10_000;
+
     static final long FIRST_BACK_OFF = 500;
     static final long MAX_BACK_OFF = 8_000;
     static final long PAUSE_AFTER_COMMIT = 250;
     static final long MIN_RETRY = 50;
+
+    /** Far past the point where MAX_BACK_OFF applies. Keeps the shift from overflowing. */
+    private static final int MAX_DOUBLINGS = 10;
+
     static final int SETTLED_TICKS = 40;
+
     /** On a slow server other players appear late, so a sprinting rival is closer than they look. */
     static final double CONTEST_RANGE = 8.0;
 
+    /** One request for one item entity, from sending it until the server's final answer. */
     static final class Claim {
         final int id;
         final int entityId;
         private long deadline;
+
         /** The item entity is not drawn. */
         boolean hidden;
+
         /** We played the pickup animation, and vanilla has not asked for it yet. */
         boolean animated;
+
         /** Vanilla said that we picked it up. */
         boolean taken;
 
@@ -40,11 +51,13 @@ final class ClaimBook {
         }
     }
 
+    /** How long to leave an item alone, and how many claims for it have failed since the last success. */
     private record Rest(long until, int failures) {}
 
     // Never reset, so an answer meant for an earlier world cannot match a new claim.
     private static int nextId = 1;
 
+    // All three are keyed by entity id.
     private final Map<Integer, Claim> claims = new HashMap<>();
     private final Map<Integer, Rest> rests = new HashMap<>();
     private final Set<Integer> revoked = new HashSet<>();
@@ -56,7 +69,9 @@ final class ClaimBook {
 
     boolean mayClaim(int entityId, long now) {
         Rest rest = this.rests.get(entityId);
-        return !this.claims.containsKey(entityId) && (rest == null || now >= rest.until);
+        boolean rested = rest == null || now >= rest.until;
+
+        return rested && !this.claims.containsKey(entityId);
     }
 
     boolean failedBefore(int entityId) {
@@ -74,7 +89,9 @@ final class ClaimBook {
     }
 
     Claim open(int entityId, long now) {
-        Claim claim = new Claim(nextId++, entityId, now + ANSWER_TIMEOUT);
+        Claim claim = new Claim(nextId, entityId, now + ANSWER_TIMEOUT);
+        nextId++;
+
         this.claims.put(entityId, claim);
         return claim;
     }
@@ -88,7 +105,9 @@ final class ClaimBook {
     @Nullable
     Claim find(int claimId, int entityId) {
         Claim claim = this.claims.get(entityId);
-        return claim != null && claim.id == claimId ? claim : null;
+        boolean matches = claim != null && claim.id == claimId;
+
+        return matches ? claim : null;
     }
 
     boolean isEmpty() {
@@ -107,10 +126,18 @@ final class ClaimBook {
     /** @param retryAfter how long the server asked us to wait, or 0 to back off for longer after every failure */
     void failed(Claim claim, long now, int retryAfter) {
         this.claims.remove(claim.entityId, claim);
-        Rest last = this.rests.get(claim.entityId);
-        int failures = last == null ? 0 : last.failures;
-        long wait = retryAfter > 0 ? Math.max(MIN_RETRY, retryAfter) : Math.min(MAX_BACK_OFF, FIRST_BACK_OFF << Math.min(failures, 10));
-        this.rests.put(claim.entityId, new Rest(now + wait, failures + 1));
+
+        Rest previousRest = this.rests.get(claim.entityId);
+        int earlierFailures = previousRest == null ? 0 : previousRest.failures;
+        long wait = retryAfter > 0 ? Math.max(MIN_RETRY, retryAfter) : backOff(earlierFailures);
+
+        this.rests.put(claim.entityId, new Rest(now + wait, earlierFailures + 1));
+    }
+
+    /** Doubles with every earlier failure, up to a limit. */
+    private static long backOff(int earlierFailures) {
+        int doublings = Math.min(earlierFailures, MAX_DOUBLINGS);
+        return Math.min(MAX_BACK_OFF, FIRST_BACK_OFF << doublings);
     }
 
     List<Claim> overdue(long now) {

@@ -8,7 +8,10 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /** Owns the {@link ServerClock} of the running server. Server thread only. */
 public final class ServerClocks {
-    private static ServerClock clock = new ServerClock(System.nanoTime(), 50_000_000L);
+    /** Vanilla's 20 ticks a second. Used until a server starts and says otherwise. */
+    private static final long DEFAULT_NANOS_PER_TICK = 50_000_000L;
+
+    private static ServerClock clock = new ServerClock(System.nanoTime(), DEFAULT_NANOS_PER_TICK);
 
     private ServerClocks() {}
 

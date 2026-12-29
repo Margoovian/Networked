@@ -11,6 +11,7 @@ import net.minecraft.Util;
 import net.minecraft.network.HandlerNames;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -27,9 +28,13 @@ public final class LagSimulator {
     private static final int SLICE_MILLIS = 5;
 
     private static volatile int tickLagMillis;
+
     /** Whether the lag is spread over the entities instead of coming in one piece. */
     private static volatile boolean spread;
+
+    /** In {@link Util#getMillis} time. */
     private static long busyUntil;
+
     /** For players who join later. Everyone online has their own delay in their {@link DelayHandler}. */
     private static volatile int defaultPingMillis;
 
@@ -56,10 +61,12 @@ public final class LagSimulator {
     public static void setPing(ServerPlayer player, int millis) {
         ChannelPipeline pipeline = player.connection.getConnection().channel().pipeline();
         DelayHandler handler = (DelayHandler) pipeline.get(HANDLER_NAME);
+
         if (handler == null) {
             handler = new DelayHandler();
             pipeline.addBefore(HandlerNames.PACKET_HANDLER, HANDLER_NAME, handler);
         }
+
         handler.oneWayNanos = TimeUnit.MILLISECONDS.toNanos(millis) / 2;
     }
 
@@ -75,7 +82,14 @@ public final class LagSimulator {
 
     @SubscribeEvent
     static void onEntityTick(EntityTickEvent.Pre event) throws InterruptedException {
-        if (tickLagMillis > 0 && spread && !event.getEntity().level().isClientSide && !(event.getEntity() instanceof Player)) {
+        if (tickLagMillis <= 0 || !spread) {
+            return;
+        }
+
+        Entity entity = event.getEntity();
+        boolean isOnServer = !entity.level().isClientSide;
+
+        if (isOnServer && !(entity instanceof Player)) {
             beBusy(SLICE_MILLIS);
         }
     }
@@ -90,6 +104,7 @@ public final class LagSimulator {
 
     private static void beBusy(long mostMillis) throws InterruptedException {
         long millis = Math.min(mostMillis, busyUntil - Util.getMillis());
+
         if (millis > 0) {
             Thread.sleep(millis);
         }
@@ -127,6 +142,7 @@ public final class LagSimulator {
         /** Each timer releases the oldest packet, not its own, so the order holds even when the delay gets shorter. */
         private void delay(ChannelHandlerContext context, Queue<Runnable> waiting, Runnable packet) {
             long nanos = this.oneWayNanos;
+
             if (nanos == 0 && waiting.isEmpty()) {
                 packet.run();
             } else {

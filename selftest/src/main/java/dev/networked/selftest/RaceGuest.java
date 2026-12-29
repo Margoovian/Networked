@@ -24,14 +24,17 @@ final class RaceGuest {
     @SubscribeEvent
     void onClientTick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
+
         if (!this.started) {
             this.started = true;
             RaceProcess.quiet(minecraft);
             RaceProcess.LOGGER.info("NETWORKED_RACE guest has the server mod: {}", ModList.get().isLoaded("networked_server"));
         }
+
         if (this.stopping) {
             return;
         }
+
         if (minecraft.player != null) {
             this.joined = true;
             RaceProcess.keepChatOpen(minecraft);
@@ -41,9 +44,15 @@ final class RaceGuest {
             RaceProcess.stop(minecraft, !this.joined);
         } else if (!this.connecting && RaceProcess.atTitle(minecraft) && Files.exists(RaceProcess.HOST_READY)) {
             this.connecting = true;
-            String address = RaceProcess.ADDRESS + ":" + RaceProcess.PORT;
-            ConnectScreen.startConnecting(minecraft.screen, minecraft, ServerAddress.parseString(address),
-                    new ServerData("Networked race", address, ServerData.Type.OTHER), false, null);
+            connectToHost(minecraft);
         }
+    }
+
+    private static void connectToHost(Minecraft minecraft) {
+        String address = RaceProcess.ADDRESS + ":" + RaceProcess.PORT;
+        ServerAddress parsedAddress = ServerAddress.parseString(address);
+        ServerData server = new ServerData("Networked race", address, ServerData.Type.OTHER);
+
+        ConnectScreen.startConnecting(minecraft.screen, minecraft, parsedAddress, server, false, null);
     }
 }

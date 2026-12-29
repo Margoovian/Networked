@@ -14,6 +14,7 @@ import java.util.Set;
 final class Overlay<I> {
     static final int MAIN_SLOTS = 36;
     static final int OFFHAND = 40;
+    private static final int NO_SLOT = -1;
 
     /** The parts of an inventory this class needs. {@code I} is an item with its components; its count is ignored. */
     interface Slots<I> {
@@ -33,6 +34,7 @@ final class Overlay<I> {
         void remove(int slot, int amount);
     }
 
+    /** What one claim added to one slot. */
     private static final class Entry<I> {
         final int claimId;
         final int slot;
@@ -49,6 +51,7 @@ final class Overlay<I> {
 
     private final Slots<I> slots;
     private final List<Entry<I>> entries = new ArrayList<>();
+
     /** Claims whose predicted items the player used, for example as armor. What they turned into cannot be taken back. */
     private final Set<Integer> used = new HashSet<>();
 
@@ -57,33 +60,45 @@ final class Overlay<I> {
     }
 
     boolean fits(I item) {
-        return this.slotFor(item) >= 0;
+        return this.slotFor(item) != NO_SLOT;
     }
 
     /** Adds as many as fit, and returns how many that was. */
     int add(int claimId, I item, int amount) {
         this.trim();
         int left = amount;
+
         while (left > 0) {
             int slot = this.slotFor(item);
-            if (slot < 0) {
+
+            if (slot == NO_SLOT) {
                 break;
             }
-            int moved = Math.min(left, this.slots.limit(item) - this.slots.count(slot));
+
+            int room = this.slots.limit(item) - this.slots.count(slot);
+            int moved = Math.min(left, room);
             this.slots.add(slot, item, moved);
+
             // After the slot changed, because changing it may call forget(slot).
             this.entries.add(new Entry<>(claimId, slot, item, moved));
             left -= moved;
         }
+
         return amount - left;
     }
 
-    /** Takes back whatever is still predicted for a claim. @return whether the player had already used some of it */
+    /**
+     * Takes back whatever is still predicted for a claim.
+     *
+     * @return whether the player had already used some of it
+     */
     boolean remove(int claimId) {
         this.trim();
+
         List<Entry<I>> ended = this.entries.stream().filter(entry -> entry.claimId == claimId).toList();
         this.entries.removeAll(ended);
         ended.forEach(entry -> this.slots.remove(entry.slot, entry.amount));
+
         return this.used.remove(claimId);
     }
 
@@ -104,15 +119,24 @@ final class Overlay<I> {
      * taken instead.
      */
     void trim() {
-        Map<Integer, Integer> unclaimed = new HashMap<>();
+        // Claims can share a slot, so each entry only gets what the entries before it left over.
+        Map<Integer, Integer> leftOver = new HashMap<>();
+
         for (Entry<I> entry : this.entries) {
-            int available = this.slots.holds(entry.slot, entry.item) ? unclaimed.getOrDefault(entry.slot, this.slots.count(entry.slot)) : 0;
+            int available = 0;
+
+            if (this.slots.holds(entry.slot, entry.item)) {
+                available = leftOver.getOrDefault(entry.slot, this.slots.count(entry.slot));
+            }
+
             if (available < entry.amount) {
                 entry.amount = available;
                 this.used.add(entry.claimId);
             }
-            unclaimed.put(entry.slot, available - entry.amount);
+
+            leftOver.put(entry.slot, available - entry.amount);
         }
+
         this.entries.removeIf(entry -> entry.amount == 0);
     }
 
@@ -124,17 +148,25 @@ final class Overlay<I> {
      */
     boolean click(Runnable click) {
         this.trim();
-        Map<Integer, Integer> before = new HashMap<>();
-        this.entries.forEach(entry -> before.put(entry.slot, this.slots.count(entry.slot)));
+
+        Map<Integer, Integer> countsBefore = new HashMap<>();
+        this.entries.forEach(entry -> countsBefore.put(entry.slot, this.slots.count(entry.slot)));
+
         click.run();
+
         boolean touched = false;
-        for (Map.Entry<Integer, Integer> slot : before.entrySet()) {
-            boolean replaced = this.entries.stream().noneMatch(entry -> entry.slot == slot.getKey());
-            if (replaced || this.slots.count(slot.getKey()) != slot.getValue()) {
-                this.forget(slot.getKey());
+
+        for (Map.Entry<Integer, Integer> before : countsBefore.entrySet()) {
+            int slot = before.getKey();
+            int countBefore = before.getValue();
+            boolean replaced = this.entries.stream().noneMatch(entry -> entry.slot == slot);
+
+            if (replaced || this.slots.count(slot) != countBefore) {
+                this.forget(slot);
                 touched = true;
             }
         }
+
         return touched;
     }
 
@@ -142,27 +174,48 @@ final class Overlay<I> {
         return this.entries.stream().mapToInt(entry -> entry.amount).sum();
     }
 
-    /** The slot {@code Inventory.add} would use next, or -1. */
+    /** The slot {@code Inventory.add} would use next, or {@link #NO_SLOT}. */
     private int slotFor(I item) {
         if (this.slots.stackable(item)) {
-            if (this.hasRoom(this.slots.selected(), item)) {
-                return this.slots.selected();
-            }
-            if (this.hasRoom(OFFHAND, item)) {
-                return OFFHAND;
-            }
-            for (int slot = 0; slot < MAIN_SLOTS; slot++) {
-                if (this.hasRoom(slot, item)) {
-                    return slot;
-                }
+            int startedSlot = this.startedSlotFor(item);
+
+            if (startedSlot != NO_SLOT) {
+                return startedSlot;
             }
         }
+
+        return this.firstEmptySlot();
+    }
+
+    /** A slot that already holds some of this item and has room for more, in vanilla's order of preference. */
+    private int startedSlotFor(I item) {
+        int selected = this.slots.selected();
+
+        if (this.hasRoom(selected, item)) {
+            return selected;
+        }
+
+        if (this.hasRoom(OFFHAND, item)) {
+            return OFFHAND;
+        }
+
+        for (int slot = 0; slot < MAIN_SLOTS; slot++) {
+            if (this.hasRoom(slot, item)) {
+                return slot;
+            }
+        }
+
+        return NO_SLOT;
+    }
+
+    private int firstEmptySlot() {
         for (int slot = 0; slot < MAIN_SLOTS; slot++) {
             if (this.slots.count(slot) == 0) {
                 return slot;
             }
         }
-        return -1;
+
+        return NO_SLOT;
     }
 
     private boolean hasRoom(int slot, I item) {

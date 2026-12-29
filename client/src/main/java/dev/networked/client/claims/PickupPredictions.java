@@ -18,6 +18,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
@@ -27,17 +28,37 @@ import org.jetbrains.annotations.Nullable;
 
 /** Claims dropped items and shows them as picked up early. Client main thread only. */
 public final class PickupPredictions {
+    /** The server named no time to wait, so back off for longer after every failure. */
+    private static final int NO_RETRY_TIME = 0;
+
+    private static final int IMPOSSIBLE_STATE_ID = -1;
+    private static final int NO_SLOT = -1;
+    private static final int LEFT_BUTTON = 0;
+
+    /**
+     * May still belong to an earlier player or level until the next client tick. Use {@link #currentSession()} unless
+     * the caller checks what it needs itself.
+     */
+    @Nullable
+    private static Session storedSession;
+
     /** Everything known about one player object in one level. Respawning or changing dimension starts a new one. */
     private static final class Session {
         final LocalPlayer player;
         final ClientLevel level;
+
         final ClaimBook book = new ClaimBook();
         final Overlay<ItemStack> overlay;
+
+        /** The server should send the open menu again, because we may show something wrong. */
         boolean resync;
+
         /** Until then, the reply to an earlier resync may still be on its way. */
         long resyncUntil;
+
         /** The menu that resync asked for. The client ignores a reply for a menu it has closed since. */
         int resyncMenu;
+
         /** The server said it does not decide claims. */
         boolean disabled;
 
@@ -48,109 +69,115 @@ public final class PickupPredictions {
         }
     }
 
-    @Nullable
-    private static Session session;
-
     private PickupPredictions() {}
 
     /** Items currently shown in the inventory that the server has not confirmed. */
     public static int predictedCount() {
-        Session s = current();
-        return s == null ? 0 : s.overlay.total();
+        Session session = currentSession();
+        return session == null ? 0 : session.overlay.total();
     }
 
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
+
         if (minecraft.player == null || minecraft.level == null) {
-            session = null;
+            storedSession = null;
             return;
         }
-        Session s = current();
-        if (s == null) {
-            s = session = new Session(minecraft.player, minecraft.level);
-        }
+
+        Session session = currentOrNewSession(minecraft.player, minecraft.level);
         long now = Util.getMillis();
-        s.overlay.trim();
-        if (s.player.hasInfiniteMaterials()) {
-            s.overlay.clear(); // Just switched to creative, whose inventory screen would make them real.
-        }
-        for (Claim claim : s.book.overdue(now)) {
-            undo(s, claim, now, 0);
-        }
-        ClientLevel level = s.level;
-        s.book.forgetGone(entityId -> level.getEntity(entityId) != null);
-        if (s.resync || now < s.resyncUntil && s.player.containerMenu.containerId != s.resyncMenu) {
-            s.resync = false;
-            s.resyncMenu = s.player.containerMenu.containerId;
-            s.resyncUntil = now + ClaimBook.ANSWER_TIMEOUT;
-            requestInventory(s.player);
-        }
-        if (!ClientConfig.PREDICT_PICKUPS.get()) {
-            s.disabled = false; // Switching prediction off and on asks the server again.
-        } else if (!s.disabled && s.player.connection.hasChannel(ClaimItemPayload.TYPE)) {
-            claimTouched(s, now);
-        }
+
+        session.overlay.trim();
+        clearPredictionsInCreative(session);
+        undoOverdueClaims(session, now);
+        forgetGoneItems(session);
+        resyncIfNeeded(session, now);
+        claimTouchedItemsIfEnabled(session, now);
     }
 
     public static void onClaimResult(ClaimResultPayload payload) {
-        Session s = current();
-        Claim claim = s == null ? null : s.book.find(payload.claimId(), payload.entityId());
+        Session session = currentSession();
+
+        if (session == null) {
+            return;
+        }
+
+        Claim claim = session.book.find(payload.claimId(), payload.entityId());
+
         if (claim == null) {
             return;
         }
+
         long now = Util.getMillis();
+
         switch (payload.status()) {
             case GRANTED -> {
-                s.book.granted(claim, now);
-                if (!claim.animated && !claim.taken && !s.book.revokedBefore(claim.entityId) && s.level.getEntity(claim.entityId) instanceof ItemEntity item) {
-                    show(s, claim, item);
-                }
+                session.book.granted(claim, now);
+                showGrantedItem(session, claim);
             }
             case COMMITTED -> {
-                s.overlay.remove(claim.id);
-                s.book.committed(claim, now);
+                session.overlay.remove(claim.id);
+                session.book.committed(claim, now);
             }
-            case DENIED -> undo(s, claim, now, 0);
+            case DENIED -> undo(session, claim, now, NO_RETRY_TIME);
             case REVOKED -> {
-                undo(s, claim, now, 0);
-                s.book.revoked(claim.entityId);
+                undo(session, claim, now, NO_RETRY_TIME);
+                session.book.revoked(claim.entityId);
             }
             case DISABLED -> {
-                undo(s, claim, now, 0);
-                s.disabled = true;
+                undo(session, claim, now, NO_RETRY_TIME);
+                session.disabled = true;
             }
-            case TOO_EARLY -> undo(s, claim, now, payload.retryAfterMillis());
+            case TOO_EARLY -> undo(session, claim, now, payload.retryAfterMillis());
         }
     }
 
-    // The rest is called by mixins.
+    // The remaining public methods are called by mixins.
 
     public static boolean isHidden(Entity entity) {
+        Session session = storedSession;
+
         if (session == null || !(entity instanceof ItemEntity)) {
             return false;
         }
+
         Claim claim = session.book.byEntity(entity.getId());
         return claim != null && claim.hidden && entity.level() == session.level;
     }
 
     /** Whether we already played the animation and sound that vanilla is about to play. */
     public static boolean alreadyAnimated(ClientboundTakeItemEntityPacket packet) {
-        Session s = current();
-        Claim claim = s == null ? null : s.book.byEntity(packet.getItemId());
-        return claim != null && claim.animated && packet.getPlayerId() == s.player.getId();
+        Session session = currentSession();
+
+        if (session == null) {
+            return false;
+        }
+
+        Claim claim = session.book.byEntity(packet.getItemId());
+        return claim != null && claim.animated && packet.getPlayerId() == session.player.getId();
     }
 
     public static void onItemTaken(ClientboundTakeItemEntityPacket packet) {
-        Session s = current();
-        Claim claim = s == null ? null : s.book.byEntity(packet.getItemId());
+        Session session = currentSession();
+
+        if (session == null) {
+            return;
+        }
+
+        Claim claim = session.book.byEntity(packet.getItemId());
+
         if (claim == null) {
             return;
         }
-        if (packet.getPlayerId() == s.player.getId()) {
+
+        boolean takenByUs = packet.getPlayerId() == session.player.getId();
+
+        if (takenByUs) {
             claim.animated = false;
             claim.taken = true;
         } else {
-            undo(s, claim, Util.getMillis(), 0);
+            undo(session, claim, Util.getMillis(), NO_RETRY_TIME);
         }
     }
 
@@ -159,18 +186,30 @@ public final class PickupPredictions {
      * local changes that replace a stack, which end a prediction just the same.
      */
     public static void onSlotReplaced(Inventory inventory, int slot) {
-        // Also called for server players, on the server thread.
-        if (inventory.player instanceof LocalPlayer && session != null && session.player == inventory.player) {
+        // Also called for server players, on the server thread. Those must not get as far as the session.
+        if (!(inventory.player instanceof LocalPlayer)) {
+            return;
+        }
+
+        Session session = storedSession;
+
+        if (session != null && session.player == inventory.player) {
             session.overlay.forget(slot);
         }
     }
 
     public static void aroundClick(Runnable click) {
-        Session s = current();
-        if (s == null) {
+        Session session = currentSession();
+
+        if (session == null) {
             click.run();
-        } else if (s.overlay.click(click)) {
-            s.resync = true;
+            return;
+        }
+
+        boolean changedPredictedSlot = session.overlay.click(click);
+
+        if (changedPredictedSlot) {
+            session.resync = true;
         }
     }
 
@@ -179,74 +218,70 @@ public final class PickupPredictions {
      * slot update (or an earlier resync) was on its way, it would then overwrite the drop with one item too many.
      */
     public static void onDrop() {
-        Session s = current();
-        if (s != null && (!s.book.isEmpty() || Util.getMillis() < s.resyncUntil)) {
-            s.resync = true;
+        Session session = currentSession();
+
+        if (session != null && slotUpdateMayBeUnderWay(session)) {
+            session.resync = true;
         }
     }
 
+    private static boolean slotUpdateMayBeUnderWay(Session session) {
+        return !session.book.isEmpty() || Util.getMillis() < session.resyncUntil;
+    }
+
+    /** The stored session, or null if the player or level has changed since it was made. */
     @Nullable
-    private static Session current() {
+    private static Session currentSession() {
         Minecraft minecraft = Minecraft.getInstance();
-        Session s = session;
-        return s != null && s.player == minecraft.player && s.level == minecraft.level ? s : null;
-    }
+        Session session = storedSession;
 
-    private static void claimTouched(Session s, long now) {
-        LocalPlayer player = s.player;
-        if (player.getHealth() <= 0.0F || player.isSpectator()) {
-            return;
+        if (session == null) {
+            return null;
         }
-        for (ItemEntity item : s.level.getEntitiesOfClass(ItemEntity.class, pickupBox(player))) {
-            // Subclasses may have their own pickup rules.
-            if (item.getClass() != ItemEntity.class || item.isRemoved() || item.getItem().isEmpty()
-                    || !s.book.mayClaim(item.getId(), now) || !s.overlay.fits(item.getItem())) {
-                continue;
-            }
-            Claim claim = s.book.open(item.getId(), now);
-            PacketDistributor.sendToServer(new ClaimItemPayload(claim.id, claim.entityId));
-            if (ClaimBook.predictAtOnce(item.tickCount, nearestRival(s, item), s.book.failedBefore(claim.entityId))) {
-                show(s, claim, item);
-            }
+
+        boolean isCurrent = session.player == minecraft.player && session.level == minecraft.level;
+        return isCurrent ? session : null;
+    }
+
+    private static Session currentOrNewSession(LocalPlayer player, ClientLevel level) {
+        Session session = currentSession();
+
+        if (session == null) {
+            session = new Session(player, level);
+            storedSession = session;
+        }
+
+        return session;
+    }
+
+    /** For a player who just switched to creative, whose inventory screen would make predicted items real. */
+    private static void clearPredictionsInCreative(Session session) {
+        if (session.player.hasInfiniteMaterials()) {
+            session.overlay.clear();
         }
     }
 
-    /** Same as in {@link Player#aiStep}. */
-    private static AABB pickupBox(Player player) {
-        Entity vehicle = player.getVehicle();
-        return vehicle != null && !vehicle.isRemoved()
-                ? player.getBoundingBox().minmax(vehicle.getBoundingBox()).inflate(1.0, 0.0, 1.0)
-                : player.getBoundingBox().inflate(1.0, 0.5, 1.0);
-    }
-
-    private static double nearestRival(Session s, ItemEntity item) {
-        return s.level.players().stream()
-                .filter(other -> other != s.player && !other.isSpectator())
-                .mapToDouble(other -> other.distanceTo(item))
-                .min().orElse(Double.MAX_VALUE);
-    }
-
-    private static void show(Session s, Claim claim, ItemEntity item) {
-        ItemStack stack = item.getItem();
-        // The creative inventory screen sends its slots to the server, which would make predicted items real.
-        int shown = s.player.hasInfiniteMaterials() ? stack.getCount() : s.overlay.add(claim.id, stack.copy(), stack.getCount());
-        if (shown == 0) {
-            return;
+    private static void undoOverdueClaims(Session session, long now) {
+        for (Claim claim : session.book.overdue(now)) {
+            undo(session, claim, now, NO_RETRY_TIME);
         }
-        claim.animated = true;
-        claim.hidden = shown == stack.getCount();
-        // As in ClientPacketListener.handleTakeItemEntity.
-        Minecraft minecraft = Minecraft.getInstance();
-        float pitch = (s.level.random.nextFloat() - s.level.random.nextFloat()) * 1.4F + 2.0F;
-        s.level.playLocalSound(item.getX(), item.getY(), item.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.2F, pitch, false);
-        minecraft.particleEngine.add(new ItemPickupParticle(minecraft.getEntityRenderDispatcher(), minecraft.renderBuffers(), s.level, item, s.player));
     }
 
-    private static void undo(Session s, Claim claim, long now, int retryAfter) {
-        if (s.overlay.remove(claim.id)) {
-            s.resync = true;
+    private static void forgetGoneItems(Session session) {
+        ClientLevel level = session.level;
+        session.book.forgetGone(entityId -> level.getEntity(entityId) != null);
+    }
+
+    private static void resyncIfNeeded(Session session, long now) {
+        int openMenu = session.player.containerMenu.containerId;
+        boolean replyWouldBeIgnored = now < session.resyncUntil && openMenu != session.resyncMenu;
+
+        if (session.resync || replyWouldBeIgnored) {
+            session.resync = false;
+            session.resyncMenu = openMenu;
+            session.resyncUntil = now + ClaimBook.ANSWER_TIMEOUT;
+            requestInventory(session.player);
         }
-        s.book.failed(claim, now, retryAfter);
     }
 
     /**
@@ -254,9 +289,151 @@ public final class PickupPredictions {
      * everything we sent before, so the reply is up to date.
      */
     private static void requestInventory(LocalPlayer player) {
-        if (!player.hasInfiniteMaterials()) {
-            player.connection.send(new ServerboundContainerClickPacket(player.containerMenu.containerId, -1, -1, 0, ClickType.PICKUP,
-                    player.containerMenu.getCarried().copy(), Int2ObjectMaps.emptyMap()));
+        if (player.hasInfiniteMaterials()) {
+            return;
         }
+
+        AbstractContainerMenu menu = player.containerMenu;
+        ItemStack carried = menu.getCarried().copy();
+
+        player.connection.send(new ServerboundContainerClickPacket(
+                menu.containerId,
+                IMPOSSIBLE_STATE_ID,
+                NO_SLOT,
+                LEFT_BUTTON,
+                ClickType.PICKUP,
+                carried,
+                Int2ObjectMaps.emptyMap()));
+    }
+
+    private static void claimTouchedItemsIfEnabled(Session session, long now) {
+        if (!ClientConfig.PREDICT_PICKUPS.get()) {
+            // Switching prediction off and on asks the server again.
+            session.disabled = false;
+            return;
+        }
+
+        if (!session.disabled && session.player.connection.hasChannel(ClaimItemPayload.TYPE)) {
+            claimTouchedItems(session, now);
+        }
+    }
+
+    private static void claimTouchedItems(Session session, long now) {
+        LocalPlayer player = session.player;
+
+        if (player.getHealth() <= 0.0F || player.isSpectator()) {
+            return;
+        }
+
+        for (ItemEntity item : session.level.getEntitiesOfClass(ItemEntity.class, pickupBox(player))) {
+            if (mayClaim(session, item, now)) {
+                claim(session, item, now);
+            }
+        }
+    }
+
+    /** Same as in {@link Player#aiStep}. */
+    private static AABB pickupBox(Player player) {
+        Entity vehicle = player.getVehicle();
+
+        if (vehicle != null && !vehicle.isRemoved()) {
+            return player.getBoundingBox().minmax(vehicle.getBoundingBox()).inflate(1.0, 0.0, 1.0);
+        }
+
+        return player.getBoundingBox().inflate(1.0, 0.5, 1.0);
+    }
+
+    private static boolean mayClaim(Session session, ItemEntity item, long now) {
+        // Subclasses may have their own pickup rules.
+        boolean isPlainItem = item.getClass() == ItemEntity.class;
+
+        if (!isPlainItem || item.isRemoved() || item.getItem().isEmpty()) {
+            return false;
+        }
+
+        return session.book.mayClaim(item.getId(), now) && session.overlay.fits(item.getItem());
+    }
+
+    private static void claim(Session session, ItemEntity item, long now) {
+        Claim claim = session.book.open(item.getId(), now);
+        PacketDistributor.sendToServer(new ClaimItemPayload(claim.id, claim.entityId));
+
+        double rivalDistance = nearestRivalDistance(session, item);
+        boolean failedBefore = session.book.failedBefore(claim.entityId);
+
+        if (ClaimBook.predictAtOnce(item.tickCount, rivalDistance, failedBefore)) {
+            show(session, claim, item);
+        }
+    }
+
+    private static double nearestRivalDistance(Session session, ItemEntity item) {
+        return session.level.players().stream()
+                .filter(other -> other != session.player && !other.isSpectator())
+                .mapToDouble(other -> other.distanceTo(item))
+                .min()
+                .orElse(Double.MAX_VALUE);
+    }
+
+    /** Shows an item we did not dare to predict, now that the server said it is ours. */
+    private static void showGrantedItem(Session session, Claim claim) {
+        boolean alreadyPlayed = claim.animated || claim.taken;
+
+        if (alreadyPlayed || session.book.revokedBefore(claim.entityId)) {
+            return;
+        }
+
+        if (session.level.getEntity(claim.entityId) instanceof ItemEntity item) {
+            show(session, claim, item);
+        }
+    }
+
+    private static void show(Session session, Claim claim, ItemEntity item) {
+        ItemStack stack = item.getItem();
+        int shown = addToInventory(session, claim, stack);
+
+        if (shown == 0) {
+            return;
+        }
+
+        claim.animated = true;
+        claim.hidden = shown == stack.getCount();
+        playPickupEffects(session, item);
+    }
+
+    /** Returns how many items to show as picked up. */
+    private static int addToInventory(Session session, Claim claim, ItemStack stack) {
+        // The creative inventory screen sends its slots to the server, which would make predicted items real.
+        if (session.player.hasInfiniteMaterials()) {
+            return stack.getCount();
+        }
+
+        return session.overlay.add(claim.id, stack.copy(), stack.getCount());
+    }
+
+    /** As in ClientPacketListener.handleTakeItemEntity. */
+    private static void playPickupEffects(Session session, ItemEntity item) {
+        Minecraft minecraft = Minecraft.getInstance();
+        ClientLevel level = session.level;
+
+        float volume = 0.2F;
+        float pitch = (level.random.nextFloat() - level.random.nextFloat()) * 1.4F + 2.0F;
+        level.playLocalSound(item.getX(), item.getY(), item.getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, volume, pitch, false);
+
+        minecraft.particleEngine.add(new ItemPickupParticle(
+                minecraft.getEntityRenderDispatcher(),
+                minecraft.renderBuffers(),
+                level,
+                item,
+                session.player));
+    }
+
+    private static void undo(Session session, Claim claim, long now, int retryAfter) {
+        boolean usedPredictedItems = session.overlay.remove(claim.id);
+
+        if (usedPredictedItems) {
+            session.resync = true;
+        }
+
+        session.book.failed(claim, now, retryAfter);
     }
 }

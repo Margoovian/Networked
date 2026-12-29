@@ -20,6 +20,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** Counts the ticks a player is owed, updates their view less often, and notes when their digging packets arrive. */
 @Mixin(ServerGamePacketListenerImpl.class)
 abstract class ServerGamePacketListenerImplMixin implements PlayerTicks.Owner {
     @Shadow
@@ -37,11 +38,13 @@ abstract class ServerGamePacketListenerImplMixin implements PlayerTicks.Owner {
     }
 
     @Inject(method = "tick", at = @At("HEAD"))
-    private void networked$onTick(CallbackInfo ci) {
+    private void networked$onTick(CallbackInfo callback) {
         if (PlayerTicks.isExtra()) {
             return;
         }
+
         PlayerTicks.onTick((ServerGamePacketListenerImpl) (Object) this);
+
         if (this.networked$sight.onTick()) {
             this.player.serverLevel().getChunkSource().move(this.player);
         }
@@ -51,7 +54,9 @@ abstract class ServerGamePacketListenerImplMixin implements PlayerTicks.Owner {
             method = {"handleMovePlayer", "handleMoveVehicle"},
             at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerChunkCache;move(Lnet/minecraft/server/level/ServerPlayer;)V"))
     private void networked$lookOncePerTick(ServerChunkCache chunks, ServerPlayer player, Operation<Void> look) {
-        if (!ServerConfig.CHEAP_MOVEMENT.get() || this.networked$sight.onMove(SectionPos.asLong(player.blockPosition()))) {
+        long section = SectionPos.asLong(player.blockPosition());
+
+        if (!ServerConfig.CHEAP_MOVEMENT.get() || this.networked$sight.onMove(section)) {
             look.call(chunks, player);
         }
     }
@@ -61,7 +66,7 @@ abstract class ServerGamePacketListenerImplMixin implements PlayerTicks.Owner {
      * tick loop gets to it. Only the first run counts.
      */
     @Inject(method = "handlePlayerAction", at = @At("HEAD"))
-    private void networked$recordArrival(ServerboundPlayerActionPacket packet, CallbackInfo ci) {
+    private void networked$recordArrival(ServerboundPlayerActionPacket packet, CallbackInfo callback) {
         ((Timestamped) packet).networked$markArrival(System.nanoTime());
     }
 
@@ -71,7 +76,9 @@ abstract class ServerGamePacketListenerImplMixin implements PlayerTicks.Owner {
             at = @At(
                     value = "INVOKE",
                     target = "Lnet/minecraft/server/level/ServerPlayerGameMode;handleBlockBreakAction(Lnet/minecraft/core/BlockPos;Lnet/minecraft/network/protocol/game/ServerboundPlayerActionPacket$Action;Lnet/minecraft/core/Direction;II)V"))
-    private void networked$passArrival(ServerboundPlayerActionPacket packet, CallbackInfo ci) {
-        ((DigTimer) this.player.gameMode).networked$setPacketArrival(((Timestamped) packet).networked$arrivalNanos());
+    private void networked$passArrival(ServerboundPlayerActionPacket packet, CallbackInfo callback) {
+        DigTimer digTimer = (DigTimer) this.player.gameMode;
+        long arrivalNanos = ((Timestamped) packet).networked$arrivalNanos();
+        digTimer.networked$setPacketArrival(arrivalNanos);
     }
 }

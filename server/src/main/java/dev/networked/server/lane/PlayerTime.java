@@ -25,6 +25,7 @@ public final class PlayerTime {
     public static void run(Runnable work) {
         Thread outer = inside;
         inside = Thread.currentThread();
+
         try {
             work.run();
         } finally {

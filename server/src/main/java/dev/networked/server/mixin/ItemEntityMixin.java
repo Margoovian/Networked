@@ -17,8 +17,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Times the pickup delay by the clock, and keeps claimed items away from everyone but their holder. */
 @Mixin(ItemEntity.class)
 abstract class ItemEntityMixin implements PickupClock {
+    /** Vanilla's pickup delay for items that can never be picked up. */
     @Unique
     private static final int NETWORKED$NEVER = 32767;
+
     @Unique
     private static final long NETWORKED$NANOS_PER_TICK = 50_000_000L;
 
@@ -27,6 +29,7 @@ abstract class ItemEntityMixin implements PickupClock {
 
     @Unique
     private long networked$pickableAt = System.nanoTime();
+
     /** Vanilla only counts down. A higher delay than last time means another mod wrote the field directly. */
     @Unique
     private int networked$lastDelay;
@@ -41,6 +44,7 @@ abstract class ItemEntityMixin implements PickupClock {
         if (this.pickupDelay > this.networked$lastDelay) {
             this.networked$pickableAt = System.nanoTime() + this.pickupDelay * NETWORKED$NANOS_PER_TICK;
         }
+
         this.networked$lastDelay = this.pickupDelay;
         return this.networked$pickableAt;
     }
@@ -48,7 +52,7 @@ abstract class ItemEntityMixin implements PickupClock {
     @Inject(
             method = {"setDefaultPickUpDelay", "setNoPickUpDelay", "setNeverPickUp", "setPickUpDelay", "readAdditionalSaveData"},
             at = @At("TAIL"))
-    private void networked$startClock(CallbackInfo ci) {
+    private void networked$startClock(CallbackInfo callback) {
         this.networked$lastDelay = this.pickupDelay;
         this.networked$pickableAt = System.nanoTime() + this.pickupDelay * NETWORKED$NANOS_PER_TICK;
     }
@@ -57,19 +61,25 @@ abstract class ItemEntityMixin implements PickupClock {
     @Inject(
             method = "merge(Lnet/minecraft/world/entity/item/ItemEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/item/ItemEntity;Lnet/minecraft/world/item/ItemStack;)V",
             at = @At("HEAD"))
-    private static void networked$mergeClocks(ItemEntity into, ItemStack intoStack, ItemEntity from, ItemStack fromStack, CallbackInfo ci) {
+    private static void networked$mergeClocks(ItemEntity into, ItemStack intoStack, ItemEntity from, ItemStack fromStack, CallbackInfo callback) {
         ItemEntityMixin target = (ItemEntityMixin) (Object) into;
-        long other = ((PickupClock) from).networked$pickableAtNanos();
-        if (other - target.networked$pickableAtNanos() > 0) {
-            target.networked$pickableAt = other;
+        ItemEntityMixin source = (ItemEntityMixin) (Object) from;
+
+        long sourcePickableAt = source.networked$pickableAtNanos();
+        long targetPickableAt = target.networked$pickableAtNanos();
+
+        // Nano times may overflow, so only their difference tells which one is later.
+        if (sourcePickableAt - targetPickableAt > 0) {
+            target.networked$pickableAt = sourcePickableAt;
         }
-        target.networked$lastDelay = Math.max(target.pickupDelay, ((ItemEntityMixin) (Object) from).pickupDelay);
+
+        target.networked$lastDelay = Math.max(target.pickupDelay, source.pickupDelay);
     }
 
     @Inject(method = "playerTouch", at = @At("HEAD"), cancellable = true)
-    private void networked$keepForHolder(Player player, CallbackInfo ci) {
+    private void networked$keepForHolder(Player player, CallbackInfo callback) {
         if (ItemClaims.isReservedForOther((ItemEntity) (Object) this, player.getUUID())) {
-            ci.cancel();
+            callback.cancel();
         }
     }
 

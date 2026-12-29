@@ -12,7 +12,11 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Here and not in {@code ServerChunkCache}, because mods with chunks of their own, such as Sable's ships, go around that. */
+/**
+ * Reports every block change that clients have to be told about.
+ *
+ * <p>Here and not in {@code ServerChunkCache}, because mods with chunks of their own, such as Sable's ships, go around that.
+ */
 @Mixin(ChunkHolder.class)
 abstract class ChunkHolderMixin {
     @Shadow
@@ -20,7 +24,7 @@ abstract class ChunkHolderMixin {
     private LevelHeightAccessor levelHeightAccessor;
 
     @Inject(method = "blockChanged", at = @At("HEAD"))
-    private void networked$noteChange(BlockPos pos, CallbackInfo ci) {
+    private void networked$noteChange(BlockPos position, CallbackInfo callback) {
         if (this.levelHeightAccessor instanceof ServerLevel level) {
             Results.onBlockChanged(level, (ChunkHolder) (Object) this);
         }

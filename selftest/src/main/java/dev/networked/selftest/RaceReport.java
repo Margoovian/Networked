@@ -17,14 +17,17 @@ import java.nio.file.StandardCopyOption;
  */
 record RaceReport(long touchedAt, long shownAt, long settledAt, int takenBack, int mostSeen, int endCount) {
     private static Path file(String player, int itemId) {
-        return RaceProcess.DIR.resolve(player + "-" + itemId + ".txt");
+        return RaceProcess.DIRECTORY.resolve(player + "-" + itemId + ".txt");
     }
 
     /** The move makes the file appear complete, so the reader never sees half of it. */
     void send(String player, int itemId) throws IOException {
-        Path unfinished = RaceProcess.DIR.resolve(player + ".tmp");
-        Files.createDirectories(RaceProcess.DIR);
-        Files.writeString(unfinished, this.touchedAt + " " + this.shownAt + " " + this.settledAt + " " + this.takenBack + " " + this.mostSeen + " " + this.endCount);
+        Path unfinished = RaceProcess.DIRECTORY.resolve(player + ".tmp");
+        String times = this.touchedAt + " " + this.shownAt + " " + this.settledAt;
+        String counts = this.takenBack + " " + this.mostSeen + " " + this.endCount;
+
+        Files.createDirectories(RaceProcess.DIRECTORY);
+        Files.writeString(unfinished, times + " " + counts);
         Files.move(unfinished, file(player, itemId), StandardCopyOption.ATOMIC_MOVE);
     }
 
@@ -34,7 +37,14 @@ record RaceReport(long touchedAt, long shownAt, long settledAt, int takenBack, i
 
     static RaceReport receive(String player, int itemId) throws IOException {
         String[] parts = Files.readString(file(player, itemId)).split(" ");
-        return new RaceReport(Long.parseLong(parts[0]), Long.parseLong(parts[1]), Long.parseLong(parts[2]),
-                Integer.parseInt(parts[3]), Integer.parseInt(parts[4]), Integer.parseInt(parts[5]));
+
+        long touchedAt = Long.parseLong(parts[0]);
+        long shownAt = Long.parseLong(parts[1]);
+        long settledAt = Long.parseLong(parts[2]);
+        int takenBack = Integer.parseInt(parts[3]);
+        int mostSeen = Integer.parseInt(parts[4]);
+        int endCount = Integer.parseInt(parts[5]);
+
+        return new RaceReport(touchedAt, shownAt, settledAt, takenBack, mostSeen, endCount);
     }
 }

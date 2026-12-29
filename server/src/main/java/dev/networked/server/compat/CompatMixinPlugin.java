@@ -11,9 +11,21 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 public final class CompatMixinPlugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        String name = mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1);
-        String mod = name.startsWith("Ship") ? "sable" : name.startsWith("Waves") ? "waves" : Tt20.MOD_ID;
-        return LoadingModList.get().getModFileById(mod) != null;
+        String simpleName = mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1);
+        return LoadingModList.get().getModFileById(targetMod(simpleName)) != null;
+    }
+
+    /** The names of the mixins tell which mod they are for. */
+    private static String targetMod(String mixinName) {
+        if (mixinName.startsWith("Ship")) {
+            return "sable";
+        }
+
+        if (mixinName.startsWith("Waves")) {
+            return "waves";
+        }
+
+        return Tt20.MOD_ID;
     }
 
     @Override

@@ -10,15 +10,18 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class DigQueue {
     private final Queue<PendingDig> digs = new ArrayDeque<>();
+
     /** The first tick after the last finished dig. */
     private int freeAt = Integer.MIN_VALUE;
 
     /** The first tick on which the player could start another dig. */
     public int freeAt() {
         int tick = this.freeAt;
+
         for (PendingDig dig : this.digs) {
             tick = dig.doneAt(tick) + 1;
         }
+
         return tick;
     }
 

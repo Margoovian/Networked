@@ -15,28 +15,29 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** Tells the pickup predictions who took an item, and skips the sound and animation if they already played. */
 @Mixin(ClientPacketListener.class)
 abstract class ClientPacketListenerMixin {
     @WrapWithCondition(
             method = "handleTakeItemEntity",
-            require = 0, // Only cosmetic, so not worth a crash if another mod changes the same call.
+            // Only cosmetic, so not worth a crash if another mod changes the same call.
+            require = 0,
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientLevel;playLocalSound(DDDLnet/minecraft/sounds/SoundEvent;Lnet/minecraft/sounds/SoundSource;FFZ)V"))
-    private boolean networked$pickupSound(
-            ClientLevel level, double x, double y, double z, SoundEvent sound, SoundSource source, float volume, float pitch, boolean delay,
-            @Local(argsOnly = true) ClientboundTakeItemEntityPacket packet) {
+    private boolean networked$pickupSound(ClientLevel level, double x, double y, double z, SoundEvent sound, SoundSource source, float volume, float pitch, boolean delay, @Local(argsOnly = true) ClientboundTakeItemEntityPacket packet) {
         return !PickupPredictions.alreadyAnimated(packet);
     }
 
     @WrapWithCondition(
             method = "handleTakeItemEntity",
-            require = 0, // Only cosmetic, so not worth a crash if another mod changes the same call.
+            // Only cosmetic, so not worth a crash if another mod changes the same call.
+            require = 0,
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/particle/ParticleEngine;add(Lnet/minecraft/client/particle/Particle;)V"))
     private boolean networked$pickupAnimation(ParticleEngine engine, Particle particle, @Local(argsOnly = true) ClientboundTakeItemEntityPacket packet) {
         return !PickupPredictions.alreadyAnimated(packet);
     }
 
     @Inject(method = "handleTakeItemEntity", at = @At("RETURN"))
-    private void networked$taken(ClientboundTakeItemEntityPacket packet, CallbackInfo ci) {
+    private void networked$taken(ClientboundTakeItemEntityPacket packet, CallbackInfo callback) {
         PickupPredictions.onItemTaken(packet);
     }
 }

@@ -1,8 +1,10 @@
 package dev.networked.selftest;
 
 import com.mojang.logging.LogUtils;
+import java.util.Collection;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTestBatch;
 import net.minecraft.gametest.framework.GameTestBatchFactory;
 import net.minecraft.gametest.framework.GameTestInfo;
 import net.minecraft.gametest.framework.GameTestRegistry;
@@ -23,27 +25,53 @@ import org.slf4j.Logger;
 final class PackTests {
     private static final Logger LOGGER = LogUtils.getLogger();
 
+    /** Far away from everything else in the world. */
+    private static final BlockPos FIRST_STRUCTURE = new BlockPos(100_000, -59, 100_000);
+
+    private static final int STRUCTURES_PER_ROW = 8;
+
     private MultipleTestTracker tracker;
 
     @SubscribeEvent
     void onRegisterCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("networkedtests").requires(source -> source.hasPermission(4)).executes(context -> {
-            this.start(context.getSource().getServer().overworld());
-            return 1;
-        }));
+        var command = Commands.literal("networkedtests")
+                .requires(source -> source.hasPermission(4))
+                .executes(context -> {
+                    this.start(context.getSource().getServer().overworld());
+                    return 1;
+                });
+
+        event.getDispatcher().register(command);
     }
 
     private void start(ServerLevel level) {
         if (GameTestRegistry.getAllTestFunctions().isEmpty()) {
-            for (Class<?> tests : new Class<?>[] {ClaimGameTests.class, ClaimSmokeTests.class, LaneGameTests.class, MenuTests.class, MiningGameTests.class, RegressionTests.class}) {
-                GameTestRegistry.register(tests);
-            }
-            SelfTestMod.testsForOtherMods().forEach(GameTestRegistry::register);
+            registerTests();
         }
-        GameTestRunner runner = GameTestRunner.Builder.fromBatches(GameTestBatchFactory.fromTestFunction(GameTestRegistry.getAllTestFunctions(), level), level)
-                .newStructureSpawner(new StructureGridSpawner(new BlockPos(100_000, -59, 100_000), 8, false)).build();
+
+        Collection<GameTestBatch> batches = GameTestBatchFactory.fromTestFunction(GameTestRegistry.getAllTestFunctions(), level);
+        StructureGridSpawner spawner = new StructureGridSpawner(FIRST_STRUCTURE, STRUCTURES_PER_ROW, false);
+        GameTestRunner runner = GameTestRunner.Builder.fromBatches(batches, level).newStructureSpawner(spawner).build();
+
         this.tracker = new MultipleTestTracker(runner.getTestInfos());
         runner.start();
+    }
+
+    private static void registerTests() {
+        Class<?>[] ownTests = {
+            ClaimGameTests.class,
+            ClaimSmokeTests.class,
+            LaneGameTests.class,
+            MenuTests.class,
+            MiningGameTests.class,
+            RegressionTests.class
+        };
+
+        for (Class<?> tests : ownTests) {
+            GameTestRegistry.register(tests);
+        }
+
+        SelfTestMod.testsForOtherMods().forEach(GameTestRegistry::register);
     }
 
     @SubscribeEvent
@@ -51,12 +79,16 @@ final class PackTests {
         if (this.tracker == null) {
             return;
         }
+
         GameTestTicker.SINGLETON.tick();
+
         if (this.tracker.isDone()) {
             LOGGER.info("NETWORKED_TESTS SUMMARY {} tests, {} failed", this.tracker.getTotalCount(), this.tracker.getFailedRequiredCount());
+
             for (GameTestInfo failed : this.tracker.getFailedRequired()) {
                 LOGGER.error("NETWORKED_TESTS FAIL {}", failed.getTestName(), failed.getError());
             }
+
             this.tracker = null;
         }
     }

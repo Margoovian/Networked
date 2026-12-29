@@ -19,43 +19,75 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 /** FTB Ultimine on a moving ship. Only registered when both mods are loaded. */
 @PrefixGameTestTemplate(false)
 public final class ShipUltimineTests {
+    /** Half of the 15 ticks that an iron pickaxe needs. */
+    private static final long EARLY_MILLIS = 350;
+
+    /** Added to the early part, this is longer than the digging time. */
+    private static final long REMAINING_MILLIS = 500;
+
     @GameTest(templateNamespace = "networkedselftest", template = "empty", batch = "shipultimine", timeoutTicks = 200)
-    public static void veinOnAMovingShip(GameTestHelper h) {
+    public static void veinOnAMovingShip(GameTestHelper helper) {
         UltimineTests.repairArchitectury();
-        Ship ship = new Ship(h, new Vec3(8, 0, 0));
+        Ship ship = new Ship(helper, new Vec3(8, 0, 0));
         List<BlockPos> vein = BlockPos.betweenClosedStream(3, 1, 7, 5, 3, 7).map(BlockPos::immutable).toList();
-        vein.forEach(pos -> ship.set(pos.getX(), pos.getY(), pos.getZ(), Blocks.COAL_ORE.defaultBlockState()));
-        MockClient c = new MockClient(h.getLevel(), "shipminer", ship.inWorld(ship.aboard(4.5, 1, 4.5)));
-        c.letServerTick();
-        ItemStack pickaxe = new ItemStack(Items.IRON_PICKAXE);
-        c.player.getInventory().setItem(0, pickaxe);
-        for (int i = 0; i < 2; i++) {
-            Vec3 at = ship.aboard(4.5, 1, 4.5);
-            c.send(new ServerboundMovePlayerPacket.PosRot(at.x, at.y, at.z, 0, 0, true)); // Towards the vein
-        }
+        vein.forEach(ore -> ship.set(ore.getX(), ore.getY(), ore.getZ(), Blocks.COAL_ORE.defaultBlockState()));
         BlockPos target = ship.block(4, 2, 7);
-        h.startSequence().thenIdle(20).thenExecute(() -> {
-            PlayerLane.useEverySafePoint(true);
-            c.send(UltimineTests.keyPacket(true));
-            c.send(new ServerboundPlayerActionPacket(Action.START_DESTROY_BLOCK, target, Direction.NORTH, 1));
-            c.awaitNetwork();
-            PlayerLane.safePoint(h.getLevel());
-            UltimineTests.sleep(350); // Early, and the key is let go at once
-            c.send(new ServerboundPlayerActionPacket(Action.STOP_DESTROY_BLOCK, target, Direction.NORTH, 2));
-            c.send(UltimineTests.keyPacket(false));
-            c.awaitNetwork();
-            PlayerLane.safePoint(h.getLevel());
-            UltimineTests.sleep(500);
-        }).thenIdle(3).thenExecute(() -> {
-            PlayerLane.useEverySafePoint(false);
-            long left = vein.stream().filter(pos -> !ship.get(pos.getX(), pos.getY(), pos.getZ()).isAir()).count();
-            List<ItemEntity> lying = h.getLevel().getEntitiesOfClass(ItemEntity.class, ship.surroundings(), e -> e.getItem().is(Items.COAL));
-            int coal = c.count(Items.COAL) + lying.stream().mapToInt(e -> e.getItem().getCount()).sum();
-            lying.forEach(ItemEntity::discard);
-            c.leave();
-            ship.remove();
-            h.assertTrue(left == 0 && coal == 9 && pickaxe.getDamageValue() == 9,
-                    left + " ores left, " + coal + " coal and " + pickaxe.getDamageValue() + " wear");
-        }).thenSucceed();
+
+        ItemStack pickaxe = new ItemStack(Items.IRON_PICKAXE);
+        MockClient miner = joinFacingTheVein(helper, ship, pickaxe);
+
+        helper.startSequence()
+                .thenIdle(20)
+                .thenExecute(() -> {
+                    PlayerLane.useEverySafePoint(true);
+                    digEarlyAndLetGoOfTheKey(helper, miner, target);
+                    UltimineTests.sleep(REMAINING_MILLIS);
+                })
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    PlayerLane.useEverySafePoint(false);
+
+                    long left = vein.stream().filter(ore -> !ship.get(ore.getX(), ore.getY(), ore.getZ()).isAir()).count();
+                    List<ItemEntity> lying = helper.getLevel()
+                            .getEntitiesOfClass(ItemEntity.class, ship.surroundings(), entity -> entity.getItem().is(Items.COAL));
+                    int coal = miner.count(Items.COAL) + lying.stream().mapToInt(entity -> entity.getItem().getCount()).sum();
+                    int wear = pickaxe.getDamageValue();
+
+                    lying.forEach(ItemEntity::discard);
+                    miner.leave();
+                    ship.remove();
+
+                    helper.assertTrue(left == 0 && coal == 9 && wear == 9,
+                            left + " ores left, " + coal + " coal and " + wear + " wear");
+                })
+                .thenSucceed();
+    }
+
+    private static MockClient joinFacingTheVein(GameTestHelper helper, Ship ship, ItemStack pickaxe) {
+        Vec3 middle = ship.aboard(4.5, 1, 4.5);
+        MockClient miner = new MockClient(helper.getLevel(), "shipminer", ship.inWorld(middle));
+        miner.letServerTick();
+        miner.player.getInventory().setItem(0, pickaxe);
+
+        // Yaw 0 is towards the vein. Twice, for the same reason as in ShipTests.Voyage.join.
+        for (int i = 0; i < 2; i++) {
+            miner.send(new ServerboundMovePlayerPacket.PosRot(middle.x, middle.y, middle.z, 0, 0, true));
+        }
+
+        return miner;
+    }
+
+    private static void digEarlyAndLetGoOfTheKey(GameTestHelper helper, MockClient miner, BlockPos target) {
+        miner.send(UltimineTests.keyPacket(true));
+        miner.send(new ServerboundPlayerActionPacket(Action.START_DESTROY_BLOCK, target, Direction.NORTH, 1));
+        miner.awaitNetwork();
+        PlayerLane.safePoint(helper.getLevel());
+
+        UltimineTests.sleep(EARLY_MILLIS);
+
+        miner.send(new ServerboundPlayerActionPacket(Action.STOP_DESTROY_BLOCK, target, Direction.NORTH, 2));
+        miner.send(UltimineTests.keyPacket(false));
+        miner.awaitNetwork();
+        PlayerLane.safePoint(helper.getLevel());
     }
 }

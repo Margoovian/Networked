@@ -1,6 +1,5 @@
 package dev.networked.client.mining;
 
-
 /** Added to vanilla's per-level prediction handler, so holds reset together with its sequence numbers. */
 public interface PredictionState {
     ActionLedger networked$ledger();

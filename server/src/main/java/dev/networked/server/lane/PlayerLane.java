@@ -33,13 +33,15 @@ public final class PlayerLane {
 
     /** The packet that a network thread is handling right now. Everything it queues belongs to that packet. */
     private static final ThreadLocal<Origin> ORIGIN = new ThreadLocal<>();
+
     private static final Queue<LaneTask> WAITING = new ConcurrentLinkedQueue<>();
 
-    // Server thread
+    // The fields below belong to the server thread.
     private static long nextLook;
     private static boolean busy;
     private static boolean everySafePoint;
-    /** Spent on packets since the latest safe point. */
+
+    /** Nanoseconds spent on packets since the latest safe point. */
     private static long packetTime;
 
     private PlayerLane() {}
@@ -52,9 +54,12 @@ public final class PlayerLane {
     /** Network thread. */
     public static void handling(ServerGamePacketListenerImpl sender, Packet<?> packet, Runnable handler) {
         if (PacketKind.of(packet) == PacketKind.ACTION) {
-            ((PlayerTicks.Owner) sender).networked$debt().onAction(System.nanoTime());
+            TickDebt debt = ((PlayerTicks.Owner) sender).networked$debt();
+            debt.onAction(System.nanoTime());
         }
+
         ORIGIN.set(new Origin(sender, packet));
+
         try {
             handler.run();
         } finally {
@@ -65,31 +70,41 @@ public final class PlayerLane {
     /** Any thread. Called for everything that is queued for the server thread. */
     public static TickTask wrap(TickTask task, Runnable work) {
         Origin origin = ORIGIN.get();
+
         if (origin == null) {
             return task;
         }
+
         if (!ServerConfig.PLAYER_LANE.get()) {
             return new TickTask(task.getTick(), () -> PlayerTime.run(work));
         }
+
         LaneTask laneTask = new LaneTask(task.getTick(), work, origin.sender(), origin.packet());
         WAITING.add(laneTask);
+
         return laneTask;
     }
 
     /** Server thread. The world must not be in the middle of a change. */
     public static void safePoint(ServerLevel level) {
         MinecraftServer server = level.getServer();
+
         // Pistons behave differently while a level handles its block ticks, so packets must not be handled then.
         if (busy || level.isHandlingTick() || !server.isSameThread()) {
             return;
         }
+
         long now = System.nanoTime();
-        if (now - nextLook < 0 && !everySafePoint) {
+        boolean isTooSoon = now - nextLook < 0;
+
+        if (isTooSoon && !everySafePoint) {
             return;
         }
+
         busy = true;
-        long alreadyCounted = Cost.extraTicks + Cost.results;
+        long countedBefore = Cost.extraTicks + Cost.results;
         packetTime = 0;
+
         try {
             // First the time that has passed, then what players did in it.
             PlayerTicks.catchUp(server, now);
@@ -98,23 +113,32 @@ public final class PlayerLane {
             busy = false;
             long end = System.nanoTime();
             nextLook = end + INTERVAL_NANOS;
-            Cost.looking += end - now - packetTime - (Cost.extraTicks + Cost.results - alreadyCounted);
+
+            // Looking is what remains after the packets themselves and what was counted elsewhere in the meantime.
+            long countedElsewhere = Cost.extraTicks + Cost.results - countedBefore;
+            Cost.looking += end - now - packetTime - countedElsewhere;
         }
     }
 
     private static void runWaiting(MinecraftServer server) {
-        Set<ServerGamePacketListenerImpl> held = null;
-        for (Iterator<LaneTask> tasks = WAITING.iterator(); tasks.hasNext();) {
+        Set<ServerGamePacketListenerImpl> heldSenders = new HashSet<>();
+        Iterator<LaneTask> tasks = WAITING.iterator();
+
+        while (tasks.hasNext()) {
             LaneTask task = tasks.next();
-            if (!task.isDone()) {
-                // One player's packets always stay in order.
-                if (task.kind == PacketKind.WAITS || held != null && held.contains(task.sender)) {
-                    held = held == null ? new HashSet<>() : held;
-                    held.add(task.sender);
-                    continue;
-                }
-                server.doRunTask(task);
+
+            if (task.isDone()) {
+                tasks.remove();
+                continue;
             }
+
+            // One player's packets always stay in order, so whatever follows a held packet is held too.
+            if (task.kind == PacketKind.WAITS || heldSenders.contains(task.sender)) {
+                heldSenders.add(task.sender);
+                continue;
+            }
+
+            server.doRunTask(task);
             tasks.remove();
         }
     }

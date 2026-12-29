@@ -10,7 +10,11 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Clients on a ship send where on the ship they are, and Sable turns that into where it is now. */
+/**
+ * Notes that a player who has just sent their position is in the right place on their ship.
+ *
+ * <p>Clients on a ship send where on the ship they are, and Sable turns that into where it is now.
+ */
 @Mixin(ServerGamePacketListenerImpl.class)
 abstract class ShipPassengerPacketMixin {
     @Shadow
@@ -20,7 +24,7 @@ abstract class ShipPassengerPacketMixin {
     @Inject(
             method = "handleMovePlayer",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerChunkCache;move(Lnet/minecraft/server/level/ServerPlayer;)V"))
-    private void networked$noteNewPlace(ServerboundMovePlayerPacket packet, CallbackInfo ci) {
+    private void networked$noteNewPlace(ServerboundMovePlayerPacket packet, CallbackInfo callback) {
         if (packet.hasPosition()) {
             ((ShipPassenger) this.player).networked$isInPlace();
         }

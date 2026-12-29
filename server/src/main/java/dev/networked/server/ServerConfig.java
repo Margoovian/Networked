@@ -2,6 +2,7 @@ package dev.networked.server;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
 
+/** The settings of the server jar. Each one turns a single feature on or off. */
 public final class ServerConfig {
     private static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
 

@@ -12,19 +12,22 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
 
-/** Also loads in the client's game if installed there, where it serves singleplayer and LAN worlds. */
+/** Entry point of the server jar. Also loads in the client's game if installed there, where it serves singleplayer and LAN worlds. */
 @Mod(NetworkedServer.MOD_ID)
 public final class NetworkedServer {
     public static final String MOD_ID = "networked_server";
 
     public NetworkedServer(ModContainer container) {
         container.registerConfig(ModConfig.Type.COMMON, ServerConfig.SPEC);
+
         NetworkedCommon.setServerHooks(ItemClaims::onClaimItem);
+
         NeoForge.EVENT_BUS.register(ServerClocks.class);
         NeoForge.EVENT_BUS.register(ItemClaims.class);
         NeoForge.EVENT_BUS.register(PlayerLane.class);
         NeoForge.EVENT_BUS.register(Tt20.class);
         NeoForge.EVENT_BUS.register(LagSimulator.class);
+
         NeoForge.EVENT_BUS.addListener(NetworkedCommand::register);
     }
 }

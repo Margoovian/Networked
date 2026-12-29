@@ -7,31 +7,44 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 
+/** Checks that {@link TickDebt} makes up for lag, and for nothing else. */
 class TickDebtTest {
-    private static final long MS = 1_000_000L;
-    private static final long TICK = 50 * MS;
+    private static final long MILLISECOND = 1_000_000L;
+    private static final long TICK = 50 * MILLISECOND;
 
     private final TickDebt debt = new TickDebt();
 
-    /** Looks for due ticks every {@code lookEvery} ms during vanilla ticks of the given length. */
-    private int extraTicks(int seconds, int vanillaTick, int lookEvery) {
+    /** Looks for due ticks every {@code millisBetweenLooks} during vanilla ticks of the given length. */
+    private int extraTicks(int seconds, int vanillaTickMillis, int millisBetweenLooks) {
         int extra = 0;
+
         for (long now = 0; now < seconds * 1_000L; now++) {
-            if (now % vanillaTick == 0) {
-                this.debt.onVanillaTick(now * MS, TICK);
-            } else if (now % lookEvery == 0) {
-                while (this.debt.isDue(now * MS, TICK)) {
-                    this.debt.paid();
-                    extra++;
-                }
+            if (now % vanillaTickMillis == 0) {
+                this.debt.onVanillaTick(now * MILLISECOND, TICK);
+            } else if (now % millisBetweenLooks == 0) {
+                extra += this.payWhatIsDue(now * MILLISECOND);
             }
         }
+
         return extra;
+    }
+
+    /** Returns how many ticks were due. */
+    private int payWhatIsDue(long now) {
+        int paid = 0;
+
+        while (this.debt.isDue(now, TICK)) {
+            this.debt.paid();
+            paid++;
+        }
+
+        return paid;
     }
 
     @Test
     void slowServerIsToppedUpTo20PerSecond() {
-        assertEquals(150, this.extraTicks(10, 200, 2), 3); // 50 from vanilla
+        // The other 50 come from vanilla.
+        assertEquals(150, this.extraTicks(10, 200, 2), 3);
     }
 
     @Test
@@ -42,8 +55,9 @@ class TickDebtTest {
     @Test
     void unevenTicksAreNotLag() {
         Random random = new Random(1);
+
         for (int tick = 0; tick < 5_000; tick++) {
-            long now = tick * TICK + random.nextInt(20) * MS;
+            long now = tick * TICK + random.nextInt(20) * MILLISECOND;
             assertFalse(this.debt.isDue(now, TICK));
             this.debt.onVanillaTick(now, TICK);
         }
@@ -52,24 +66,21 @@ class TickDebtTest {
     @Test
     void longFreezeIsNotReplayed() {
         this.debt.onVanillaTick(0, TICK);
-        int extra = 0;
-        while (this.debt.isDue(60_000 * MS, TICK)) {
-            this.debt.paid();
-            extra++;
-        }
-        assertEquals(4, extra);
+
+        assertEquals(4, this.payWhatIsDue(60_000 * MILLISECOND));
     }
 
     @Test
     void playersVanillaNeverTickedAreLeftAlone() {
-        assertFalse(this.debt.isDue(60_000 * MS, TICK));
+        assertFalse(this.debt.isDue(60_000 * MILLISECOND, TICK));
     }
 
     @Test
     void playersAreActiveForAWhileAfterAnAction() {
         long now = System.nanoTime();
         this.debt.onAction(now);
-        assertTrue(this.debt.isActive(now + 4_000 * MS));
-        assertFalse(this.debt.isActive(now + 6_000 * MS));
+
+        assertTrue(this.debt.isActive(now + 4_000 * MILLISECOND));
+        assertFalse(this.debt.isActive(now + 6_000 * MILLISECOND));
     }
 }

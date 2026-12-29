@@ -26,33 +26,37 @@ import net.minecraft.network.protocol.game.ServerboundTeleportToEntityPacket;
 enum PacketKind {
     /** Handled during the tick, and its results are sent at once. */
     ACTION,
+
     /** Handled during the tick, but too frequent and too dull to send anything for. */
     QUIET,
+
     /** Can change far more than one player does, so it waits for the end of the tick, as does all its sender does next. */
     WAITS;
 
     static PacketKind of(Packet<?> packet) {
         return switch (packet) {
-            case ServerboundMovePlayerPacket p -> QUIET;
-            case ServerboundMoveVehiclePacket p -> QUIET;
-            case ServerboundPaddleBoatPacket p -> QUIET;
-            case ServerboundPlayerInputPacket p -> QUIET;
-            case ServerboundAcceptTeleportationPacket p -> QUIET;
-            case ServerboundChunkBatchReceivedPacket p -> QUIET;
-            case ServerboundClientInformationPacket p -> QUIET;
-            case ServerboundKeepAlivePacket p -> QUIET;
-            case ServerboundPongPacket p -> QUIET;
-            case ServerboundChatCommandPacket p -> WAITS;
-            case ServerboundChatCommandSignedPacket p -> WAITS;
-            case ServerboundClientCommandPacket p -> WAITS; // Respawning
-            case ServerboundTeleportToEntityPacket p -> WAITS;
-            case ServerboundConfigurationAcknowledgedPacket p -> WAITS;
-            case ServerboundSetCommandBlockPacket p -> WAITS;
-            case ServerboundSetCommandMinecartPacket p -> WAITS;
-            case ServerboundSetStructureBlockPacket p -> WAITS;
-            case ServerboundJigsawGeneratePacket p -> WAITS;
-            case ServerboundChangeDifficultyPacket p -> WAITS;
-            case ServerboundLockDifficultyPacket p -> WAITS;
+            case ServerboundMovePlayerPacket ignored -> QUIET;
+            case ServerboundMoveVehiclePacket ignored -> QUIET;
+            case ServerboundPaddleBoatPacket ignored -> QUIET;
+            case ServerboundPlayerInputPacket ignored -> QUIET;
+            case ServerboundAcceptTeleportationPacket ignored -> QUIET;
+            case ServerboundChunkBatchReceivedPacket ignored -> QUIET;
+            case ServerboundClientInformationPacket ignored -> QUIET;
+            case ServerboundKeepAlivePacket ignored -> QUIET;
+            case ServerboundPongPacket ignored -> QUIET;
+
+            case ServerboundChatCommandPacket ignored -> WAITS;
+            case ServerboundChatCommandSignedPacket ignored -> WAITS;
+            case ServerboundClientCommandPacket ignored -> WAITS; // Respawning
+            case ServerboundTeleportToEntityPacket ignored -> WAITS;
+            case ServerboundConfigurationAcknowledgedPacket ignored -> WAITS;
+            case ServerboundSetCommandBlockPacket ignored -> WAITS;
+            case ServerboundSetCommandMinecartPacket ignored -> WAITS;
+            case ServerboundSetStructureBlockPacket ignored -> WAITS;
+            case ServerboundJigsawGeneratePacket ignored -> WAITS;
+            case ServerboundChangeDifficultyPacket ignored -> WAITS;
+            case ServerboundLockDifficultyPacket ignored -> WAITS;
+
             default -> ACTION;
         };
     }

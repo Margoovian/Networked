@@ -7,10 +7,11 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+/** Reports when the player drops the selected item. */
 @Mixin(LocalPlayer.class)
 abstract class LocalPlayerMixin {
     @Inject(method = "drop(Z)Z", at = @At("RETURN"))
-    private void networked$dropped(boolean fullStack, CallbackInfoReturnable<Boolean> cir) {
+    private void networked$dropped(boolean fullStack, CallbackInfoReturnable<Boolean> callback) {
         PickupPredictions.onDrop();
     }
 }

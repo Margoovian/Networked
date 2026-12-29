@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
+/** Checks when {@link Sight} looks for entities, on fast and on slow servers. */
 class SightTest {
     private final Sight sight = new Sight();
 
@@ -20,12 +21,19 @@ class SightTest {
     @Test
     void slowServerLooksOncePerTick() {
         int looks = 0;
+
         for (int tick = 0; tick < 100; tick++) {
             for (int packet = 0; packet < 10; packet++) {
-                looks += this.sight.onMove(1) ? 1 : 0;
+                if (this.sight.onMove(1)) {
+                    looks++;
+                }
             }
-            looks += this.sight.onTick() ? 1 : 0;
+
+            if (this.sight.onTick()) {
+                looks++;
+            }
         }
+
         assertEquals(101, looks);
     }
 
@@ -33,8 +41,10 @@ class SightTest {
     void theLastMoveIsNeverForgotten() {
         assertTrue(this.sight.onMove(1));
         assertFalse(this.sight.onMove(1));
+
         assertTrue(this.sight.onTick());
         assertFalse(this.sight.onTick());
+
         assertTrue(this.sight.onMove(1));
     }
 
@@ -42,6 +52,7 @@ class SightTest {
     void newSectionsAreNotPutOff() {
         assertTrue(this.sight.onMove(1));
         assertFalse(this.sight.onMove(1));
+
         assertTrue(this.sight.onMove(2));
         assertFalse(this.sight.onTick());
     }

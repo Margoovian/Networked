@@ -26,7 +26,11 @@ public final class ActionLedger {
         return this.deadlines.remove(actionId) != null;
     }
 
-    /** Releases every hold whose deadline has passed. @return whether any was released */
+    /**
+     * Releases every hold whose deadline has passed.
+     *
+     * @return whether any was released
+     */
     public boolean expire(long nowMillis) {
         return this.deadlines.values().removeIf(deadline -> deadline <= nowMillis);
     }

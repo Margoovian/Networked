@@ -6,6 +6,7 @@ import dev.networked.server.lane.PlayerTime;
 import net.minecraft.server.level.ServerPlayer;
 import org.spongepowered.asm.mixin.Mixin;
 
+/** Marks everything that happens in a player's ticks as the player's own time. */
 @Mixin(ServerPlayer.class)
 abstract class ServerPlayerMixin {
     @WrapMethod(method = "tick")

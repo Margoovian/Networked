@@ -5,10 +5,12 @@ import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 
+/** Gives digging packets a place to remember when they arrived. */
 @Mixin(ServerboundPlayerActionPacket.class)
 abstract class ServerboundPlayerActionPacketMixin implements Timestamped {
     @Unique
     private boolean networked$arrived;
+
     @Unique
     private long networked$arrivalNanos;
 

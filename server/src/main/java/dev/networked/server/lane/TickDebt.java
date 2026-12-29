@@ -3,10 +3,12 @@ package dev.networked.server.lane;
 /** Counts how many ticks a player should have had by now, but did not get. */
 public final class TickDebt {
     /** Enough for a tick of 200 ms. Whatever a longer freeze costs is lost, so that players never fast-forward. */
-    private static final double MOST = 4.5;
-    /** Above 1, so that a healthy server's uneven ticks do not count as lag. */
-    private static final double DUE = 1.5;
+    private static final double MOST_TICKS = 4.5;
 
+    /** Above 1, so that a healthy server's uneven ticks do not count as lag. */
+    private static final double DUE_TICKS = 1.5;
+
+    /** A player counts as active for this long after an action. */
     private static final long ACTIVE_NANOS = 5_000_000_000L;
 
     private double owed;
@@ -31,6 +33,7 @@ public final class TickDebt {
             this.started = true;
             this.countedUntil = now;
         }
+
         this.paid();
     }
 
@@ -39,7 +42,8 @@ public final class TickDebt {
         if (this.started) {
             this.count(now, nanosPerTick);
         }
-        return this.owed >= DUE;
+
+        return this.owed >= DUE_TICKS;
     }
 
     public void paid() {
@@ -47,9 +51,11 @@ public final class TickDebt {
     }
 
     private void count(long now, long nanosPerTick) {
-        double owed = this.owed + (double) (now - this.countedUntil) / nanosPerTick;
-        this.owed = Math.min(owed, MOST);
-        Cost.ticksLost += owed - this.owed;
+        double ticksPassed = (double) (now - this.countedUntil) / nanosPerTick;
+        double owedWithoutLimit = this.owed + ticksPassed;
+
+        this.owed = Math.min(owedWithoutLimit, MOST_TICKS);
+        Cost.ticksLost += owedWithoutLimit - this.owed;
         this.countedUntil = now;
     }
 }

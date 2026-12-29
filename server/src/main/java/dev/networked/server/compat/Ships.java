@@ -17,6 +17,8 @@ import org.jetbrains.annotations.Nullable;
 public final class Ships {
     public static final String MOD_ID = "sable";
     private static final boolean LOADED = ModList.get().isLoaded(MOD_ID);
+
+    /** In blocks per tick. A ship that moves less than this counts as standing still. */
     private static final double AT_REST = 1.0E-3;
 
     /** Implemented by ships. */
@@ -31,22 +33,28 @@ public final class Ships {
     private Ships() {}
 
     public static long nextMove() {
-        return ++moves;
+        moves++;
+        return moves;
     }
 
     /** Identifies the last move of the ship that this entity is on, or 0. */
     public static long latestMove(Entity entity) {
-        return Sable.HELPER.getTrackingSubLevel(entity) instanceof Voyager ship ? ship.networked$latestMove() : 0;
+        if (Sable.HELPER.getTrackingSubLevel(entity) instanceof Voyager ship) {
+            return ship.networked$latestMove();
+        }
+
+        return 0;
     }
 
     /** While this runs, ships seem to have been where they are now all along if {@code alreadyMovedAlong}. */
     public static void run(boolean alreadyMovedAlong, Runnable work) {
-        boolean before = Ships.alreadyMovedAlong;
+        boolean previous = Ships.alreadyMovedAlong;
         Ships.alreadyMovedAlong = alreadyMovedAlong;
+
         try {
             work.run();
         } finally {
-            Ships.alreadyMovedAlong = before;
+            Ships.alreadyMovedAlong = previous;
         }
     }
 
@@ -70,11 +78,20 @@ public final class Ships {
     private static final class OnBoard {
         static double lastStep(Entity entity) {
             @Nullable SubLevel ship = Sable.HELPER.getTrackingSubLevel(entity);
+
             if (ship == null) {
                 return 0;
             }
-            Vec3 now = entity.position();
-            return ship.logicalPose().transformPosition(ship.lastPose().transformPositionInverse(now)).distanceTo(now);
+
+            Vec3 position = entity.position();
+            var presentPose = ship.logicalPose();
+            var lastPose = ship.lastPose();
+
+            // Where the ship's last move takes something that stood here before it.
+            Vec3 positionOnShip = lastPose.transformPositionInverse(position);
+            Vec3 movedPosition = presentPose.transformPosition(positionOnShip);
+
+            return movedPosition.distanceTo(position);
         }
     }
 }

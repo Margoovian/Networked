@@ -20,12 +20,13 @@ public record Stance(int slot, float yRot, float xRot, boolean ultimineKey) {
 
     /** Puts the player back into this stance while {@code work} runs. */
     public <T> T resume(ServerPlayer player, Supplier<T> work) {
-        Stance now = of(player);
+        Stance current = of(player);
         this.assume(player);
+
         try {
             return work.get();
         } finally {
-            now.assume(player);
+            current.assume(player);
         }
     }
 

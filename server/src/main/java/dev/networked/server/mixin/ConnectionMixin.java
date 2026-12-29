@@ -10,6 +10,7 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
+/** Lets the player lane know which player sent the packet that is being handled. */
 @Mixin(Connection.class)
 abstract class ConnectionMixin {
     /** Every packet comes through here on its network thread, whichever mod it belongs to. */

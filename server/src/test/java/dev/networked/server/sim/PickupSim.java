@@ -1,6 +1,6 @@
 package dev.networked.server.sim;
 
-import static dev.networked.server.sim.VirtualTime.MS;
+import static dev.networked.server.sim.VirtualTime.MILLISECOND;
 
 import dev.networked.common.protocol.ClaimStatus;
 import dev.networked.server.claims.ClaimTable;
@@ -25,16 +25,34 @@ import java.util.UUID;
  * work happens before the interesting part, and the queue then drains in no time. Clients act 20 times a second, answer
  * packets instantly and see others where the last packet put them, without the usual smoothing. Nobody disconnects,
  * cheats or loses a packet.
+ *
+ * <p>The order of random draws and of scheduled events decides what each seed means.
  */
 final class PickupSim {
+    private static final int TICK_MILLIS = 50;
+    private static final long TICK = TICK_MILLIS * MILLISECOND;
+    /** Vanilla sends player positions every second tick. */
+    private static final int TICKS_PER_POSITION_UPDATE = 2;
+
     /** Half a player, plus the block vanilla adds around it, plus half an item. */
-    private static final double TOUCH = 0.3 + 1.0 + 0.125;
-    private static final long VISIBLE_LONG_ENOUGH = 40 * 50 * MS;
-    private static final long BACK_OFF = 500 * MS;
-    private static final long CLIENTS_STOP = 8_000 * MS;
-    private static final long END = 11_000 * MS;
+    private static final double TOUCH_DISTANCE = 0.3 + 1.0 + 0.125;
+
+    private static final long VISIBLE_LONG_ENOUGH = 40 * TICK;
+    private static final long BACK_OFF = 500 * MILLISECOND;
+    private static final int ASK_AGAIN_MILLIS = 50;
+
+    private static final long CLIENTS_STOP = 8_000 * MILLISECOND;
+    private static final long END = 11_000 * MILLISECOND;
+    /** Whoever has stood on a free item for this long should have it. */
+    private static final long TIME_TO_GET_ITEM = 2_000 * MILLISECOND;
+
     private static final int NOBODY = -1;
     private static final int GONE = -2;
+    /** Stands in for the time an item can be picked up, until the server first publishes the item. */
+    private static final long NOT_PUBLISHED = Long.MAX_VALUE;
+
+    /** Keeps this class from drawing the same numbers as {@link Scenario}, which starts from the same seed. */
+    private static final long SEED_SCRAMBLER = 0x5DEECE66DL;
 
     private final Scenario scenario;
     private final VirtualTime time = new VirtualTime();
@@ -52,17 +70,36 @@ final class PickupSim {
 
     PickupSim(Scenario scenario) {
         this.scenario = scenario;
-        Random random = new Random(scenario.seed() ^ 0x5DEECE66DL);
-        scenario.items().forEach(drop -> this.items.add(new Item(this.items.size(), drop)));
-        scenario.players().forEach(walker -> this.clients.add(new Client(this.clients.size(), walker, random)));
-        this.clients.forEach(client -> this.time.at((long) (random.nextDouble() * 50 * MS), client::tick));
+        Random random = new Random(scenario.seed() ^ SEED_SCRAMBLER);
+
+        // Clients look at the items when they are created, so the items come first.
+        for (Scenario.Drop drop : scenario.items()) {
+            this.items.add(new Item(this.items.size(), drop));
+        }
+
+        for (Scenario.Walker walker : scenario.players()) {
+            this.clients.add(new Client(this.clients.size(), walker, random));
+        }
+
+        this.scheduleFirstEvents(random);
+    }
+
+    private void scheduleFirstEvents(Random random) {
+        for (Client client : this.clients) {
+            long firstClientTick = (long) (random.nextDouble() * TICK_MILLIS * MILLISECOND);
+            this.time.at(firstClientTick, client::tick);
+        }
+
         for (Item item : this.items) {
             if (!item.exists) {
-                this.time.at(item.drop.spawnMillis() * MS, () -> this.onMainThread(() -> this.spawn(item)));
+                long spawnsAt = item.drop.spawnMillis() * MILLISECOND;
+                this.time.at(spawnsAt, () -> this.onMainThread(() -> this.spawn(item)));
             }
         }
-        long period = Math.max(50, scenario.tickWorkMillis()) * MS;
-        this.time.at((long) (random.nextDouble() * period), this::startTick);
+
+        long serverPeriod = Math.max(TICK_MILLIS, this.scenario.tickWorkMillis()) * MILLISECOND;
+        long firstServerTick = (long) (random.nextDouble() * serverPeriod);
+        this.time.at(firstServerTick, this::startTick);
     }
 
     PickupSim run() {
@@ -88,48 +125,79 @@ final class PickupSim {
     private void startTick() {
         this.publish();
         this.inTick = true;
-        long next = this.time.now() + 50 * MS;
-        this.time.at(this.time.now() + this.scenario.tickWorkMillis() * MS, () -> this.finishTick(next));
+
+        long now = this.time.now();
+        long nextTick = now + TICK;
+        long workDone = now + this.scenario.tickWorkMillis() * MILLISECOND;
+        this.time.at(workDone, () -> this.finishTick(nextTick));
     }
 
-    private void finishTick(long next) {
-        if (++this.ticks % 2 == 0) { // Vanilla sends player positions every second tick
-            for (Client mover : this.clients) {
-                double x = mover.serverX;
-                this.broadcast(client -> client.seenX[mover.index] = x);
-            }
+    private void finishTick(long nextTick) {
+        this.ticks++;
+
+        if (this.ticks % TICKS_PER_POSITION_UPDATE == 0) {
+            this.sendPlayerPositions();
         }
+
         for (Item item : this.items) {
             if (item.exists) {
                 this.tickItem(item);
             }
         }
+
         if (this.scenario.mode() != Mode.ASK) {
-            for (Client player : this.clients) {
-                for (Item item : this.items) {
-                    UUID holder = this.table.holder(item.id);
-                    if (item.exists && item.delayTicks == 0 && item.touches(player.serverX) && (holder == null || holder.equals(player.uuid))) {
-                        this.remove(item, player.index);
-                    }
-                }
-            }
+            this.letPlayersPickUpItems();
         }
+
         this.inTick = false;
+
         while (!this.mainThreadQueue.isEmpty()) {
             this.mainThreadQueue.poll().run();
         }
-        this.time.at(next, this::startTick);
+
+        this.time.at(nextTick, this::startTick);
+    }
+
+    private void sendPlayerPositions() {
+        for (Client mover : this.clients) {
+            // Read now, not when the packet arrives.
+            double sentX = mover.serverX;
+            this.broadcast(client -> client.seenX[mover.index] = sentX);
+        }
     }
 
     private void tickItem(Item item) {
         if (item.delayTicks > 0) {
             item.delayTicks--;
         }
-        if (this.time.now() / MS >= item.drop.burnsAtMillis()) {
+
+        long nowMillis = this.time.now() / MILLISECOND;
+
+        if (nowMillis >= item.drop.burnsAtMillis()) {
             this.remove(item, GONE);
-        } else if (this.time.now() / MS >= item.drop.hopperFromMillis() && this.table.holder(item.id) == null) {
-            this.remove(item, GONE); // Hoppers ignore the pickup delay
+        } else if (nowMillis >= item.drop.hopperFromMillis() && this.table.holder(item.id) == null) {
+            // Hoppers ignore the pickup delay
+            this.remove(item, GONE);
         }
+    }
+
+    private void letPlayersPickUpItems() {
+        for (Client player : this.clients) {
+            for (Item item : this.items) {
+                if (this.canPickUp(player, item)) {
+                    this.remove(item, player.index);
+                }
+            }
+        }
+    }
+
+    private boolean canPickUp(Client player, Item item) {
+        if (!item.exists || item.delayTicks != 0 || !item.touches(player.serverX)) {
+            return false;
+        }
+
+        UUID holder = this.table.holder(item.id);
+        return holder == null || holder.equals(player.uuid);
     }
 
     private void onMainThread(Runnable task) {
@@ -141,45 +209,62 @@ final class PickupSim {
     }
 
     private void publish() {
+        long now = this.time.now();
         Map<Integer, ClaimTable.Item> publishedItems = new HashMap<>();
-        for (Item item : this.items) {
-            if (item.exists) {
-                if (item.pickableAt == Long.MAX_VALUE) {
-                    item.pickableAt = this.time.now() + item.delayTicks * 50 * MS;
-                }
-                publishedItems.put(item.id, new ClaimTable.Item(item.id, "world", item.drop.x(), 0, 0, item.pickableAt, null));
-            }
-        }
         Map<UUID, ClaimTable.PlayerSpot> spots = new HashMap<>();
-        this.clients.forEach(client -> spots.put(client.uuid, new ClaimTable.PlayerSpot("world", client.serverX, 0, 0)));
-        this.table.publish(publishedItems, spots, this.time.now());
+
+        for (Item item : this.items) {
+            if (!item.exists) {
+                continue;
+            }
+
+            if (item.pickableAt == NOT_PUBLISHED) {
+                item.pickableAt = now + item.delayTicks * TICK;
+            }
+
+            publishedItems.put(item.id, new ClaimTable.Item(item.id, "world", item.drop.x(), 0, 0, item.pickableAt, null));
+        }
+
+        for (Client client : this.clients) {
+            spots.put(client.uuid, new ClaimTable.PlayerSpot("world", client.serverX, 0, 0));
+        }
+
+        this.table.publish(publishedItems, spots, now);
     }
 
     private void spawn(Item item) {
         item.exists = true;
+
         this.broadcast(client -> {
-            client.views[item.id].exists = true;
-            client.views[item.id].visibleSince = this.time.now();
+            View view = client.views[item.id];
+            view.exists = true;
+            view.visibleSince = this.time.now();
         });
     }
 
     /** The item leaves the ground, for good. The new owner's slot update travels with the news. */
     private void remove(Item item, int owner) {
+        boolean respectsClaim = owner == GONE || item.grantedTo == NOBODY || item.grantedTo == owner;
         this.require(item.exists, "item handed out twice");
-        this.require(owner == GONE || item.grantedTo == NOBODY || item.grantedTo == owner, "a claimed item went to someone else");
+        this.require(respectsClaim, "a claimed item went to someone else");
+
         item.exists = false;
         item.owner = owner;
         this.broadcast(client -> client.onItemGone(item.id, owner));
+
         if (this.scenario.forgetAtOnce()) {
             if (owner != GONE) {
                 this.table.markTaken(item.id, this.clients.get(owner).uuid, this.time.now());
             }
+
             this.table.markGone(item.id);
         }
     }
 
+    /** Settles a claim against the real world. {@code wasGone} says whether the item had left when the claim arrived. */
     private void commit(Client player, Item item, boolean wasGone) {
         ClaimStatus status = ClaimStatus.REVOKED;
+
         if (item.owner == player.index) {
             status = ClaimStatus.COMMITTED;
         } else if (item.exists && this.time.now() >= item.pickableAt && item.touches(player.serverX)) {
@@ -188,11 +273,16 @@ final class PickupSim {
         } else if (wasGone) {
             this.staleGrants++;
         }
+
         player.answer(item, status, 0);
+
         if (this.scenario.mode() == Mode.ASK && item.exists) {
-            this.broadcast(client -> client.views[item.id].yielded = false); // The winner had left. Start over.
+            // The winner had left. Start over.
+            this.broadcast(client -> client.views[item.id].yielded = false);
         }
+
         this.table.release(item.id, player.uuid);
+
         if (item.grantedTo == player.index) {
             item.grantedTo = NOBODY;
         }
@@ -202,33 +292,54 @@ final class PickupSim {
 
     private void onClaim(Client player, Item item) {
         ClaimTable.Decision decision = this.table.claim(player.uuid, item.id, this.time.now());
-        if (decision.status() == ClaimStatus.GRANTED) {
-            this.require(item.grantedTo == NOBODY, "granted to two players at once");
-            this.require(this.time.now() >= item.pickableAt, "granted too early");
-            item.grantedTo = player.index;
-            boolean wasGone = !item.exists;
-            player.answer(item, ClaimStatus.GRANTED, 0);
-            this.onMainThread(() -> this.commit(player, item, wasGone));
-        } else if (decision.status() == ClaimStatus.DENIED && item.owner == player.index) {
-            player.answer(item, ClaimStatus.COMMITTED, 0);
-        } else {
-            if (decision.status() == ClaimStatus.DENIED && item.exists && item.grantedTo == NOBODY && item.pickableAt != Long.MAX_VALUE) {
-                this.wrongDenials++;
-            }
-            player.answer(item, decision.status(), decision.retryAfterMillis());
+        ClaimStatus status = decision.status();
+
+        if (status == ClaimStatus.GRANTED) {
+            this.grant(player, item);
+            return;
         }
+
+        boolean denied = status == ClaimStatus.DENIED;
+
+        if (denied && item.owner == player.index) {
+            player.answer(item, ClaimStatus.COMMITTED, 0);
+            return;
+        }
+
+        boolean free = item.exists && item.grantedTo == NOBODY && item.pickableAt != NOT_PUBLISHED;
+
+        if (denied && free) {
+            this.wrongDenials++;
+        }
+
+        player.answer(item, status, decision.retryAfterMillis());
     }
 
+    private void grant(Client player, Item item) {
+        this.require(item.grantedTo == NOBODY, "granted to two players at once");
+        this.require(this.time.now() >= item.pickableAt, "granted too early");
+
+        item.grantedTo = player.index;
+        boolean wasGone = !item.exists;
+        player.answer(item, ClaimStatus.GRANTED, 0);
+        this.onMainThread(() -> this.commit(player, item, wasGone));
+    }
+
+    /** Ask mode. Passes the question on to everyone else. */
     private void onAsk(Client asker, Item item) {
         if (!item.exists) {
             asker.answer(item, ClaimStatus.DENIED, 0);
-        } else if (this.time.now() < item.pickableAt) {
-            asker.answer(item, ClaimStatus.TOO_EARLY, 50);
-        } else {
-            for (Client other : this.clients) {
-                if (other != asker) {
-                    other.down.send(() -> other.onAsked(asker, item));
-                }
+            return;
+        }
+
+        if (this.time.now() < item.pickableAt) {
+            asker.answer(item, ClaimStatus.TOO_EARLY, ASK_AGAIN_MILLIS);
+            return;
+        }
+
+        for (Client other : this.clients) {
+            if (other != asker) {
+                other.toClient.send(() -> other.onAsked(asker, item));
             }
         }
     }
@@ -238,7 +349,9 @@ final class PickupSim {
     }
 
     private void broadcast(Packet packet) {
-        this.clients.forEach(client -> client.down.send(() -> packet.arriveAt(client)));
+        for (Client client : this.clients) {
+            client.toClient.send(() -> packet.arriveAt(client));
+        }
     }
 
     // ---- Clients ----
@@ -247,14 +360,17 @@ final class PickupSim {
     static final class View {
         boolean exists;
         long visibleSince;
+
         /** Shown in the inventory without the server having confirmed it. */
         boolean overlay;
         boolean owned;
         boolean waiting;
         long retryAt;
-        /** Ask mode: gave way to someone else, and the number of others who gave way to us. */
+
+        /** Ask mode: gave way to someone else. */
         boolean yielded;
-        int yes;
+        /** Ask mode: the number of others who gave way to us. */
+        int yesCount;
 
         long touchedAt = -1;
         long resultAt = -1;
@@ -263,163 +379,230 @@ final class PickupSim {
 
         void show(long now) {
             this.overlay = true;
-            this.resultAt = this.resultAt < 0 ? now : this.resultAt;
+            this.noteFirstResult(now);
         }
 
         void undo() {
-            this.takenBack += this.overlay ? 1 : 0;
+            if (this.overlay) {
+                this.takenBack++;
+            }
+
             this.overlay = false;
         }
 
         /** The server's word on who has it. Only a change of mind moves the time. */
         void learn(boolean mine, long now) {
-            if (this.touchedAt >= 0 && (this.truthAt < 0 || this.owned != mine)) {
+            boolean touched = this.touchedAt >= 0;
+            boolean isNews = this.truthAt < 0 || this.owned != mine;
+
+            if (touched && isNews) {
                 this.truthAt = now;
-                this.resultAt = this.resultAt < 0 ? now : this.resultAt;
+                this.noteFirstResult(now);
             }
+
             this.owned |= mine;
+        }
+
+        private void noteFirstResult(long now) {
+            if (this.resultAt < 0) {
+                this.resultAt = now;
+            }
         }
     }
 
+    /** One player's game, including where the server thinks that player is. */
     final class Client {
         final int index;
         final UUID uuid;
         final View[] views;
+
         private final Scenario.Walker walker;
-        private final VirtualTime.Link up;
-        private final VirtualTime.Link down;
+        private final VirtualTime.Link toServer;
+        private final VirtualTime.Link toClient;
+
+        /** Where this client last saw each player. */
         private final double[] seenX;
         private double x;
         private double serverX;
+
         private int claims;
         private int finalAnswers;
 
         Client(int index, Scenario.Walker walker, Random random) {
+            int pingMillis = walker.pingMillis();
+            int jitterMillis = PickupSim.this.scenario.jitterMillis();
+
             this.index = index;
             this.uuid = new UUID(0, index);
             this.walker = walker;
-            this.up = PickupSim.this.time.new Link(walker.pingMillis(), PickupSim.this.scenario.jitterMillis(), random);
-            this.down = PickupSim.this.time.new Link(walker.pingMillis(), PickupSim.this.scenario.jitterMillis(), random);
-            this.x = this.serverX = walker.from();
+            this.toServer = PickupSim.this.time.new Link(pingMillis, jitterMillis, random);
+            this.toClient = PickupSim.this.time.new Link(pingMillis, jitterMillis, random);
+
+            this.x = walker.from();
+            this.serverX = walker.from();
             this.seenX = PickupSim.this.scenario.players().stream().mapToDouble(Scenario.Walker::from).toArray();
-            this.views = PickupSim.this.items.stream().map(item -> {
-                View view = new View();
-                view.exists = item.exists;
-                view.visibleSince = -VISIBLE_LONG_ENOUGH;
-                return view;
-            }).toArray(View[]::new);
+            this.views = PickupSim.this.items.stream().map(Item::firstView).toArray(View[]::new);
         }
 
         private void tick() {
             long now = PickupSim.this.time.now();
-            double newX = this.walker.xAt((double) now / MS);
-            if (newX != this.x) {
-                this.x = newX;
-                this.up.send(() -> PickupSim.this.onMainThread(() -> this.serverX = newX));
-            }
+            this.move(now);
+
             for (Item item : PickupSim.this.items) {
                 View view = this.views[item.id];
+
                 if (view.exists && item.touches(this.x)) {
                     this.touch(item, view, now);
                 }
             }
-            if (now + 50 * MS < CLIENTS_STOP) {
-                PickupSim.this.time.at(now + 50 * MS, this::tick);
+
+            long nextTick = now + TICK;
+
+            if (nextTick < CLIENTS_STOP) {
+                PickupSim.this.time.at(nextTick, this::tick);
+            }
+        }
+
+        private void move(long now) {
+            double newX = this.walker.xAt((double) now / MILLISECOND);
+
+            if (newX != this.x) {
+                this.x = newX;
+                this.toServer.send(() -> PickupSim.this.onMainThread(() -> this.serverX = newX));
             }
         }
 
         private void touch(Item item, View view, long now) {
-            view.touchedAt = view.touchedAt < 0 ? now : view.touchedAt;
+            if (view.touchedAt < 0) {
+                view.touchedAt = now;
+            }
+
             if (view.yielded) {
                 view.learn(false, now);
             }
+
             Mode mode = PickupSim.this.scenario.mode();
-            if (mode == Mode.VANILLA || mode == Mode.NETWORKED && !this.walker.hasMod() || view.waiting || view.yielded || now < view.retryAt) {
-                return;
+            boolean neverClaims = mode == Mode.VANILLA || (mode == Mode.NETWORKED && !this.walker.hasMod());
+            boolean notNow = view.waiting || view.yielded || now < view.retryAt;
+
+            if (!neverClaims && !notNow) {
+                this.claim(item, view, now);
             }
+        }
+
+        private void claim(Item item, View view, long now) {
             view.waiting = true;
             this.claims++;
-            if (!this.contested(item) && now - view.visibleSince >= VISIBLE_LONG_ENOUGH) {
+
+            boolean visibleLongEnough = now - view.visibleSince >= VISIBLE_LONG_ENOUGH;
+
+            if (visibleLongEnough && !this.contested(item)) {
                 view.show(now);
             }
-            if (mode == Mode.NETWORKED) {
-                this.up.send(() -> PickupSim.this.onClaim(this, item));
+
+            if (PickupSim.this.scenario.mode() == Mode.NETWORKED) {
+                this.toServer.send(() -> PickupSim.this.onClaim(this, item));
             } else {
-                view.yes = 0;
-                if (PickupSim.this.clients.size() > 1) {
-                    this.up.send(() -> PickupSim.this.onAsk(this, item));
-                }
-                this.takeIfEveryoneAgrees(item, view);
+                this.askEveryone(item, view);
             }
         }
 
         private boolean contested(Item item) {
             for (int i = 0; i < this.seenX.length; i++) {
-                if (i != this.index && Math.abs(this.seenX[i] - item.drop.x()) <= PickupSim.this.scenario.contestedRadius()) {
+                double distance = Math.abs(this.seenX[i] - item.drop.x());
+
+                if (i != this.index && distance <= PickupSim.this.scenario.contestedRadius()) {
                     return true;
                 }
             }
+
             return false;
         }
 
         private void answer(Item item, ClaimStatus status, int retryAfterMillis) {
-            this.down.send(() -> this.onAnswer(item, status, retryAfterMillis));
+            this.toClient.send(() -> this.onAnswer(item, status, retryAfterMillis));
         }
 
         private void onAnswer(Item item, ClaimStatus status, int retryAfterMillis) {
             View view = this.views[item.id];
             long now = PickupSim.this.time.now();
+
             if (status == ClaimStatus.GRANTED) {
                 view.show(now);
                 return;
             }
+
             if (PickupSim.this.scenario.mode() == Mode.ASK && !view.waiting) {
-                return; // Already gave way to someone else before the server refused
+                // Already gave way to someone else before the server refused
+                return;
             }
+
+            boolean tooEarly = status == ClaimStatus.TOO_EARLY;
             this.finalAnswers++;
             view.waiting = false;
-            view.retryAt = now + (status == ClaimStatus.TOO_EARLY ? retryAfterMillis * MS : BACK_OFF);
+            view.retryAt = now + (tooEarly ? retryAfterMillis * MILLISECOND : BACK_OFF);
+
             if (status == ClaimStatus.COMMITTED) {
                 view.overlay = false;
                 view.learn(true, now);
-            } else {
-                view.undo();
-                if (status != ClaimStatus.TOO_EARLY) {
-                    view.learn(false, now);
-                }
+                return;
+            }
+
+            view.undo();
+
+            if (!tooEarly) {
+                view.learn(false, now);
             }
         }
 
         private void onItemGone(int id, int owner) {
             View view = this.views[id];
+            boolean mine = owner == this.index;
             view.exists = false;
-            if (owner == this.index) {
+
+            if (mine) {
                 view.overlay = false;
             }
-            view.learn(owner == this.index, PickupSim.this.time.now());
+
+            view.learn(mine, PickupSim.this.time.now());
         }
 
         // Ask mode. If two players ask at the same time, the one who joined first has priority.
 
+        private void askEveryone(Item item, View view) {
+            view.yesCount = 0;
+
+            if (PickupSim.this.clients.size() > 1) {
+                this.toServer.send(() -> PickupSim.this.onAsk(this, item));
+            }
+
+            this.takeIfEveryoneAgrees(item, view);
+        }
+
         private void onAsked(Client asker, Item item) {
             View view = this.views[item.id];
-            boolean mine = view.waiting && this.index < asker.index;
-            if (!mine && !view.yielded) {
+            boolean givesWay = !view.waiting || this.index >= asker.index;
+
+            if (givesWay && !view.yielded) {
                 view.yielded = true;
+
                 if (view.waiting) {
                     this.giveUp(view);
                 }
             }
-            this.up.send(() -> asker.down.send(() -> asker.onReply(item, !mine)));
+
+            this.toServer.send(() -> asker.toClient.send(() -> asker.onReply(item, givesWay)));
         }
 
         private void onReply(Item item, boolean yes) {
             View view = this.views[item.id];
+
             if (!view.waiting) {
                 return;
             }
+
             if (yes) {
-                view.yes++;
+                view.yesCount++;
                 this.takeIfEveryoneAgrees(item, view);
             } else {
                 view.yielded = true;
@@ -435,20 +618,23 @@ final class PickupSim {
         }
 
         private void takeIfEveryoneAgrees(Item item, View view) {
-            if (view.yes == PickupSim.this.clients.size() - 1) {
+            int others = PickupSim.this.clients.size() - 1;
+
+            if (view.yesCount == others) {
                 view.show(PickupSim.this.time.now());
-                this.up.send(() -> PickupSim.this.onMainThread(() -> PickupSim.this.commit(this, item, false)));
+                this.toServer.send(() -> PickupSim.this.onMainThread(() -> PickupSim.this.commit(this, item, false)));
             }
         }
     }
 
+    /** An item as the server knows it. */
     private static final class Item {
         final int id;
         final Scenario.Drop drop;
         boolean exists;
         int owner = NOBODY;
         int delayTicks;
-        long pickableAt = Long.MAX_VALUE;
+        long pickableAt = NOT_PUBLISHED;
         int grantedTo = NOBODY;
 
         Item(int id, Scenario.Drop drop) {
@@ -459,7 +645,15 @@ final class PickupSim {
         }
 
         boolean touches(double playerX) {
-            return Math.abs(playerX - this.drop.x()) <= TOUCH;
+            return Math.abs(playerX - this.drop.x()) <= TOUCH_DISTANCE;
+        }
+
+        /** What every client knows at the start: items from long ago have been in view for long enough. */
+        View firstView() {
+            View view = new View();
+            view.exists = this.exists;
+            view.visibleSince = -VISIBLE_LONG_ENOUGH;
+            return view;
         }
     }
 
@@ -467,21 +661,36 @@ final class PickupSim {
 
     private void checkInvariants() {
         for (Client client : this.clients) {
-            this.require(client.claims == client.finalAnswers, client.claims + " claims but " + client.finalAnswers + " final answers");
+            String message = client.claims + " claims but " + client.finalAnswers + " final answers";
+            this.require(client.claims == client.finalAnswers, message);
         }
+
         for (Item item : this.items) {
             this.require(item.exists == (item.owner == NOBODY), "item both on the ground and taken, or neither");
             this.require(this.table.holder(item.id) == null, "claim never released");
+
             for (Client client : this.clients) {
-                View view = client.views[item.id];
-                this.require(view.owned == (item.owner == client.index), "client " + client.index + " is wrong about owning the item");
-                this.require(!view.overlay && !view.waiting, "client " + client.index + " still has a prediction");
-                this.require(view.exists == item.exists, "client " + client.index + " is wrong about the item being there");
-                boolean hadTime = Math.max(client.walker.arrivesAtMillis() * MS, item.pickableAt) + 2_000 * MS < CLIENTS_STOP;
-                boolean ready = item.delayTicks == 0 || this.scenario.mode() == Mode.ASK;
-                this.require(!(item.exists && ready && hadTime && item.touches(client.x)), "client " + client.index + " stands on an item nobody gets");
+                this.checkView(client, item);
             }
         }
+    }
+
+    private void checkView(Client client, Item item) {
+        View view = client.views[item.id];
+        String name = "client " + client.index;
+
+        this.require(view.owned == (item.owner == client.index), name + " is wrong about owning the item");
+        this.require(!view.overlay && !view.waiting, name + " still has a prediction");
+        this.require(view.exists == item.exists, name + " is wrong about the item being there");
+        this.require(!this.shouldHaveGot(client, item), name + " stands on an item nobody gets");
+    }
+
+    private boolean shouldHaveGot(Client client, Item item) {
+        double arrivesAt = client.walker.arrivesAtMillis() * MILLISECOND;
+        boolean hadTime = Math.max(arrivesAt, item.pickableAt) + TIME_TO_GET_ITEM < CLIENTS_STOP;
+        boolean ready = item.delayTicks == 0 || this.scenario.mode() == Mode.ASK;
+
+        return item.exists && ready && hadTime && item.touches(client.x);
     }
 
     private void require(boolean condition, String message) {

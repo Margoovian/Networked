@@ -12,6 +12,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
 
+/** Entry point of the client mod: registers its config and passes ticks and server messages to the predictions. */
 @Mod(value = NetworkedClient.MOD_ID, dist = Dist.CLIENT)
 public final class NetworkedClient implements ClientHooks {
     public static final String MOD_ID = "networked_client";
@@ -19,6 +20,7 @@ public final class NetworkedClient implements ClientHooks {
     public NetworkedClient(ModContainer container) {
         container.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         NetworkedCommon.setClientHooks(this);
+
         NeoForge.EVENT_BUS.addListener(MiningPredictions::onClientTick);
         NeoForge.EVENT_BUS.addListener(PickupPredictions::onClientTick);
     }

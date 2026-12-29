@@ -12,14 +12,19 @@ import org.slf4j.Logger;
 /** What both racing games share: the clock, a quiet window, and a guaranteed exit. */
 final class RaceProcess {
     static final Logger LOGGER = LogUtils.getLogger();
+
     /** Not "localhost", which can mean the IPv6 address in one game and the IPv4 address in the other. */
     static final String ADDRESS = "127.0.0.1";
+
     static final int PORT = 25599;
+
     /** Where the two processes leave files for each other. Emptied before each run. */
-    static final Path DIR = Path.of(System.getProperty("networked.race.dir", "race"));
-    static final Path HOST_READY = DIR.resolve("host-ready");
+    static final Path DIRECTORY = Path.of(System.getProperty("networked.race.dir", "race"));
+
+    static final Path HOST_READY = DIRECTORY.resolve("host-ready");
+
     /** Exists during vanilla rounds, in which both clients must not predict either. */
-    static final Path VANILLA_ROUND = DIR.resolve("vanilla-round");
+    static final Path VANILLA_ROUND = DIRECTORY.resolve("vanilla-round");
 
     private static final int HARD_LIMIT_MILLIS = Integer.getInteger("networked.limit", 240) * 1_000;
 
@@ -32,17 +37,20 @@ final class RaceProcess {
 
     /** Kills this game if it is still running after the limit, even if it hangs. */
     static void startWatchdog() {
-        Thread watchdog = new Thread(() -> {
-            try {
-                Thread.sleep(HARD_LIMIT_MILLIS);
-            } catch (InterruptedException e) {
-                return;
-            }
-            LOGGER.error("NETWORKED_RACE FAIL: still running after {} ms, killing this game", HARD_LIMIT_MILLIS);
-            Runtime.getRuntime().halt(2);
-        }, "race watchdog");
+        Thread watchdog = new Thread(RaceProcess::killAfterLimit, "race watchdog");
         watchdog.setDaemon(true);
         watchdog.start();
+    }
+
+    private static void killAfterLimit() {
+        try {
+            Thread.sleep(HARD_LIMIT_MILLIS);
+        } catch (InterruptedException exception) {
+            return;
+        }
+
+        LOGGER.error("NETWORKED_RACE FAIL: still running after {} ms, killing this game", HARD_LIMIT_MILLIS);
+        Runtime.getRuntime().halt(2);
     }
 
     static void quiet(Minecraft minecraft) {
@@ -54,8 +62,11 @@ final class RaceProcess {
     }
 
     static boolean atTitle(Minecraft minecraft) {
-        return minecraft.getOverlay() == null
-                && (minecraft.screen instanceof TitleScreen || minecraft.screen instanceof AccessibilityOnboardingScreen);
+        if (minecraft.getOverlay() != null) {
+            return false;
+        }
+
+        return minecraft.screen instanceof TitleScreen || minecraft.screen instanceof AccessibilityOnboardingScreen;
     }
 
     /** An open chat keeps the real mouse and keyboard out of the test, and does not pause the game. */
@@ -70,6 +81,7 @@ final class RaceProcess {
         if (failed) {
             Runtime.getRuntime().addShutdownHook(new Thread(() -> Runtime.getRuntime().halt(1)));
         }
+
         minecraft.stop();
     }
 }

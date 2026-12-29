@@ -8,10 +8,11 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** Reports every replaced inventory slot, which ends the prediction in it. */
 @Mixin(Inventory.class)
 abstract class InventoryMixin {
     @Inject(method = "setItem", at = @At("HEAD"))
-    private void networked$slotReplaced(int slot, ItemStack stack, CallbackInfo ci) {
+    private void networked$slotReplaced(int slot, ItemStack stack, CallbackInfo callback) {
         PickupPredictions.onSlotReplaced((Inventory) (Object) this, slot);
     }
 }

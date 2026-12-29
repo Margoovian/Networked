@@ -18,9 +18,11 @@ public final class Sight {
             this.putOff = true;
             return false;
         }
+
         this.section = section;
         this.checkedThisTick = true;
         this.putOff = false;
+
         return true;
     }
 
@@ -29,6 +31,7 @@ public final class Sight {
         boolean now = this.putOff;
         this.checkedThisTick = now;
         this.putOff = false;
+
         return now;
     }
 }

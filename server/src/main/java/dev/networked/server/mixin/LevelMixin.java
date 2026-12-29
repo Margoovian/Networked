@@ -9,11 +9,15 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** If a performance mod has replaced one of these loops, players simply get fewer chances to act during a tick. */
+/**
+ * Lets players act between two entities and between two block entities, where the world is never half-way through a change.
+ *
+ * <p>If a performance mod has replaced one of these loops, players simply get fewer chances to act during a tick.
+ */
 @Mixin(Level.class)
 abstract class LevelMixin {
     @Inject(method = "guardEntityTick", at = @At("RETURN"), require = 0)
-    private void networked$betweenEntities(CallbackInfo ci) {
+    private void networked$betweenEntities(CallbackInfo callback) {
         this.networked$safePoint();
     }
 
@@ -21,7 +25,7 @@ abstract class LevelMixin {
             method = "tickBlockEntities",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/entity/TickingBlockEntity;tick()V", shift = At.Shift.AFTER),
             require = 0)
-    private void networked$betweenBlockEntities(CallbackInfo ci) {
+    private void networked$betweenBlockEntities(CallbackInfo callback) {
         this.networked$safePoint();
     }
 

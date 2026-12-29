@@ -14,6 +14,8 @@ import org.slf4j.Logger;
 public final class Tt20 {
     public static final String MOD_ID = "tt20";
     private static final Logger LOGGER = LogUtils.getLogger();
+
+    /** How many hooks there are, each in one of the methods that {@link #callHookedMethods} calls. */
     private static final int HOOKS = 2;
 
     private static volatile boolean compatible = true;
@@ -40,19 +42,28 @@ public final class Tt20 {
         if (!isLoaded()) {
             return;
         }
+
         hooksReached = 0;
+
         try {
-            Object calculator = Class.forName("net.snackbag.tt20.TT20").getField("TPS_CALCULATOR").get(null);
-            calculator.getClass().getMethod("getMostAccurateTPS").invoke(calculator);
-            calculator.getClass().getMethod("applicableMissedTicks").invoke(calculator);
-        } catch (ReflectiveOperationException e) {
-            LOGGER.warn("Could not find TT20's TPS calculator", e);
+            callHookedMethods();
+        } catch (ReflectiveOperationException exception) {
+            LOGGER.warn("Could not find TT20's TPS calculator", exception);
         }
+
         compatible = hooksReached == HOOKS;
+
         if (compatible) {
             LOGGER.info("TT20 found. Networked keeps the time of players, and TT20 that of the world.");
         } else {
-            LOGGER.warn("This version of TT20 is not supported. It keeps the time of players, so realTimePlayers and realTimeMining are off.");
+            LOGGER.warn(
+                    "This version of TT20 is not supported. It keeps the time of players, so realTimePlayers and realTimeMining are off.");
         }
+    }
+
+    private static void callHookedMethods() throws ReflectiveOperationException {
+        Object calculator = Class.forName("net.snackbag.tt20.TT20").getField("TPS_CALCULATOR").get(null);
+        calculator.getClass().getMethod("getMostAccurateTPS").invoke(calculator);
+        calculator.getClass().getMethod("applicableMissedTicks").invoke(calculator);
     }
 }

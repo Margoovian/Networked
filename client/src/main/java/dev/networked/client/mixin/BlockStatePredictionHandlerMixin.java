@@ -11,10 +11,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** Remembers the last acknowledgement, and keeps predictions visible while the server has not decided on them. */
 @Mixin(BlockStatePredictionHandler.class)
 abstract class BlockStatePredictionHandlerMixin implements PredictionState {
     @Unique
     private final ActionLedger networked$ledger = new ActionLedger();
+
     @Unique
     private int networked$lastAcked = -1;
 
@@ -29,7 +31,7 @@ abstract class BlockStatePredictionHandlerMixin implements PredictionState {
     }
 
     @Inject(method = "endPredictionsUpTo", at = @At("HEAD"))
-    private void networked$rememberAck(int sequence, ClientLevel level, CallbackInfo ci) {
+    private void networked$rememberAck(int sequence, ClientLevel level, CallbackInfo callback) {
         this.networked$lastAcked = Math.max(this.networked$lastAcked, sequence);
     }
 

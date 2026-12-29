@@ -3,14 +3,19 @@ package dev.networked.selftest;
 import dev.networked.server.ServerConfig;
 import java.util.List;
 
-/** Not part of {@link RaceProcess}, because the guest runs without the server jar. */
+/** Switches the server mod's features on and off. Not part of {@link RaceProcess}, because the guest runs without the server jar. */
 final class ServerSettings {
     private ServerSettings() {}
 
     /** With everything off, the server behaves as in vanilla. */
     static void setAll(boolean on) {
-        List.of(ServerConfig.PLAYER_LANE, ServerConfig.REAL_TIME_PLAYERS, ServerConfig.REAL_TIME_MINING, ServerConfig.FAST_ITEM_CLAIMS,
-                ServerConfig.CHEAP_MOVEMENT)
-                .forEach(setting -> setting.set(on));
+        var settings = List.of(
+                ServerConfig.PLAYER_LANE,
+                ServerConfig.REAL_TIME_PLAYERS,
+                ServerConfig.REAL_TIME_MINING,
+                ServerConfig.FAST_ITEM_CLAIMS,
+                ServerConfig.CHEAP_MOVEMENT);
+
+        settings.forEach(setting -> setting.set(on));
     }
 }

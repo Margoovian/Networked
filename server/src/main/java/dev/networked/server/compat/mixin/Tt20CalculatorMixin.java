@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Everything TT20 speeds up asks one of these two methods. */
+/** Tells TT20 that the TPS is fine during a player's time. Everything TT20 speeds up asks one of these two methods. */
 @Pseudo
 @Mixin(targets = "net.snackbag.tt20.util.TPSCalculator", remap = false)
 abstract class Tt20CalculatorMixin {

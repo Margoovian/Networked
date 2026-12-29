@@ -7,6 +7,7 @@ import net.minecraft.server.TickTask;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
+/** Hands everything that is queued for the server thread to the player lane, which picks out the work of players. */
 @Mixin(MinecraftServer.class)
 abstract class MinecraftServerMixin {
     @ModifyReturnValue(method = "wrapRunnable(Ljava/lang/Runnable;)Lnet/minecraft/server/TickTask;", at = @At("RETURN"))

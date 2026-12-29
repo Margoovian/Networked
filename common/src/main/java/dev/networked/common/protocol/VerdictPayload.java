@@ -11,10 +11,13 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Tells a client what became of one predicted action. The id is vanilla's prediction sequence number. */
 public record VerdictPayload(int actionId, Verdict verdict) implements CustomPacketPayload {
-    public static final Type<VerdictPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(NetworkedCommon.MOD_ID, "verdict"));
+    private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(NetworkedCommon.MOD_ID, "verdict");
+
+    public static final Type<VerdictPayload> TYPE = new Type<>(ID);
+
     public static final StreamCodec<ByteBuf, VerdictPayload> CODEC = StreamCodec.composite(
             ByteBufCodecs.VAR_INT, VerdictPayload::actionId,
-            ByteBufCodecs.idMapper(i -> Verdict.values()[i], Verdict::ordinal), VerdictPayload::verdict,
+            ByteBufCodecs.idMapper(ordinal -> Verdict.values()[ordinal], Verdict::ordinal), VerdictPayload::verdict,
             VerdictPayload::new);
 
     /** Does nothing for players without the mod, who fall back to vanilla behaviour. */

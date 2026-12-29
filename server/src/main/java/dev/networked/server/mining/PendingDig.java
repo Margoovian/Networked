@@ -9,17 +9,18 @@ public final class PendingDig {
     /** Stops an unbreakably slow block from overflowing the tick count. */
     private static final double MAX_TICKS = 1_000_000;
 
-    private final BlockPos pos;
+    private final BlockPos position;
     private final Block block;
     private final int startTick;
     private final int actionId;
     private final Stance stance;
     private final ItemStack tool;
+
     private float progressPerTick;
 
     /** @param progressPerTick must be positive */
-    public PendingDig(BlockPos pos, Block block, int startTick, int actionId, float progressPerTick, Stance stance, ItemStack tool) {
-        this.pos = pos;
+    public PendingDig(BlockPos position, Block block, int startTick, int actionId, float progressPerTick, Stance stance, ItemStack tool) {
+        this.position = position;
         this.block = block;
         this.startTick = startTick;
         this.actionId = actionId;
@@ -28,8 +29,8 @@ public final class PendingDig {
         this.progressPerTick = progressPerTick;
     }
 
-    public BlockPos pos() {
-        return this.pos;
+    public BlockPos position() {
+        return this.position;
     }
 
     public Block block() {
@@ -58,7 +59,11 @@ public final class PendingDig {
 
     /** The first tick on which the block is finished, if the player was busy with other blocks until {@code freeAt}. */
     int doneAt(int freeAt) {
+        int firstTick = Math.max(this.startTick, freeAt);
+        double ticksNeeded = Math.ceil(1.0F / this.progressPerTick);
+        int duration = (int) Math.clamp(ticksNeeded, 1, MAX_TICKS);
+
         // Vanilla counts the starting tick as a full tick of progress.
-        return Math.max(this.startTick, freeAt) + (int) Math.clamp(Math.ceil(1.0F / this.progressPerTick), 1, MAX_TICKS) - 1;
+        return firstTick + duration - 1;
     }
 }

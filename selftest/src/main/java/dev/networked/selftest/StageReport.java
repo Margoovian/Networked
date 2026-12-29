@@ -10,6 +10,7 @@ import net.minecraft.resources.ResourceLocation;
 record StageReport(int kind, double value) implements CustomPacketPayload {
     /** The pig's entity id. */
     static final int READY = 0;
+
     static final int PLACED_AT = 1;
     static final int ARROW_SPEED = 2;
     static final int COOLDOWN_MILLIS = 3;
@@ -18,7 +19,9 @@ record StageReport(int kind, double value) implements CustomPacketPayload {
 
     static final Type<StageReport> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("networkedselftest", "report"));
     static final StreamCodec<ByteBuf, StageReport> CODEC = StreamCodec.composite(
-            ByteBufCodecs.VAR_INT, StageReport::kind, ByteBufCodecs.DOUBLE, StageReport::value, StageReport::new);
+            ByteBufCodecs.VAR_INT, StageReport::kind,
+            ByteBufCodecs.DOUBLE, StageReport::value,
+            StageReport::new);
 
     @Override
     public Type<StageReport> type() {

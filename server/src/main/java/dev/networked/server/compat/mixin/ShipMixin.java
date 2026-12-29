@@ -9,7 +9,11 @@ import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 
-/** Only the server's half of a ship, so that singleplayer clients are left alone. */
+/**
+ * Tells passengers when their ship has moved, and hides that move from those who were already moved along.
+ *
+ * <p>Only the server's half of a ship, so that singleplayer clients are left alone.
+ */
 @Mixin(value = ServerSubLevel.class, remap = false)
 abstract class ShipMixin extends SubLevel implements Ships.Voyager {
     @Unique

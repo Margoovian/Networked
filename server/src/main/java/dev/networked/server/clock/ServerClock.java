@@ -28,6 +28,8 @@ public final class ServerClock {
     }
 
     private double exactTicksAt(long nanos) {
-        return this.ticks + (double) (nanos - this.lastNanos) / this.nanosPerTick;
+        double ticksSinceAdvance = (double) (nanos - this.lastNanos) / this.nanosPerTick;
+
+        return this.ticks + ticksSinceAdvance;
     }
 }

@@ -25,6 +25,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class LivingEntityMixin extends Entity {
     @Unique
     private int networked$protectedUntil;
+
     @Unique
     private boolean networked$protected;
 
@@ -38,24 +39,27 @@ abstract class LivingEntityMixin extends Entity {
         if (!((Object) this instanceof ServerPlayer)) {
             return hurt.call(source, amount);
         }
+
         boolean[] result = new boolean[1];
         PlayerTime.run(() -> result[0] = hurt.call(source, amount));
         return result[0];
     }
 
     @Inject(method = "hurt", at = @At("HEAD"))
-    private void networked$shortenProtection(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
+    private void networked$shortenProtection(DamageSource source, float amount, CallbackInfoReturnable<Boolean> callback) {
         if (this.networked$protected && source.getEntity() instanceof ServerPlayer && PlayerTime.isOn()) {
-            int left = this.networked$protectedUntil - ServerClocks.ticksAt(System.nanoTime());
-            this.invulnerableTime = Math.min(this.invulnerableTime, Math.max(left, 0));
+            int now = ServerClocks.ticksAt(System.nanoTime());
+            int ticksLeft = Math.max(this.networked$protectedUntil - now, 0);
+            this.invulnerableTime = Math.min(this.invulnerableTime, ticksLeft);
         }
     }
 
     @Inject(
             method = "hurt",
             at = @At(value = "FIELD", target = "Lnet/minecraft/world/entity/LivingEntity;invulnerableTime:I", opcode = Opcodes.PUTFIELD, shift = At.Shift.AFTER))
-    private void networked$startProtection(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
+    private void networked$startProtection(DamageSource source, float amount, CallbackInfoReturnable<Boolean> callback) {
+        int now = ServerClocks.ticksAt(System.nanoTime());
         this.networked$protected = true;
-        this.networked$protectedUntil = ServerClocks.ticksAt(System.nanoTime()) + this.invulnerableTime;
+        this.networked$protectedUntil = now + this.invulnerableTime;
     }
 }

@@ -17,24 +17,38 @@ public final class MiningPredictions {
 
     public static void onVerdict(VerdictPayload payload) {
         ClientLevel level = Minecraft.getInstance().level;
+
         if (level == null) {
             return;
         }
-        PredictionState state = state(level);
+
+        PredictionState state = predictionState(level);
+        ActionLedger ledger = state.networked$ledger();
+
         if (payload.verdict() == Verdict.PENDING) {
-            state.networked$ledger().hold(payload.actionId(), Util.getMillis() + HOLD_MILLIS);
-        } else if (state.networked$ledger().settle(payload.actionId())) {
+            ledger.hold(payload.actionId(), Util.getMillis() + HOLD_MILLIS);
+            return;
+        }
+
+        boolean wasHeld = ledger.settle(payload.actionId());
+
+        if (wasHeld) {
             reconcile(level, state);
         }
     }
 
     public static void onClientTick(ClientTickEvent.Post event) {
         ClientLevel level = Minecraft.getInstance().level;
-        if (level != null) {
-            PredictionState state = state(level);
-            if (state.networked$ledger().expire(Util.getMillis())) {
-                reconcile(level, state);
-            }
+
+        if (level == null) {
+            return;
+        }
+
+        PredictionState state = predictionState(level);
+        boolean anyExpired = state.networked$ledger().expire(Util.getMillis());
+
+        if (anyExpired) {
+            reconcile(level, state);
         }
     }
 
@@ -43,7 +57,7 @@ public final class MiningPredictions {
         level.handleBlockChangedAck(state.networked$lastAcked());
     }
 
-    private static PredictionState state(ClientLevel level) {
+    private static PredictionState predictionState(ClientLevel level) {
         return (PredictionState) ((ClientLevelAccessor) level).networked$predictionHandler();
     }
 }

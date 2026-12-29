@@ -7,10 +7,15 @@ public final class TickBudget {
      * mods do a lot in each player tick.
      */
     private static final double SHARE = 0.15;
+
     static final long MOST_SAVED_NANOS = 50_000_000L;
+
     /** One tick can cost at most this many times the usual, plus a millisecond. */
     private static final int UNUSUAL = 4;
     private static final long MILLISECOND = 1_000_000L;
+
+    /** The usual cost moves towards each new cost by one part in this many. */
+    private static final int SMOOTHING = 16;
 
     private long left;
     private long filledUntil;
@@ -21,7 +26,8 @@ public final class TickBudget {
     }
 
     public void fill(long now) {
-        this.left = Math.min(this.left + (long) ((now - this.filledUntil) * SHARE), MOST_SAVED_NANOS);
+        long earned = (long) ((now - this.filledUntil) * SHARE);
+        this.left = Math.min(this.left + earned, MOST_SAVED_NANOS);
         this.filledUntil = now;
     }
 
@@ -35,8 +41,10 @@ public final class TickBudget {
      * count in full.
      */
     public void spend(long nanos) {
-        long cost = Math.min(nanos, this.usualCost * UNUSUAL + MILLISECOND);
-        this.usualCost += (cost - this.usualCost) / 16;
+        long mostCounted = this.usualCost * UNUSUAL + MILLISECOND;
+        long cost = Math.min(nanos, mostCounted);
+
+        this.usualCost += (cost - this.usualCost) / SMOOTHING;
         this.left -= cost;
     }
 }

@@ -34,41 +34,65 @@ public final class PlayerTicks {
 
     /** Called at the start of every tick that vanilla gives a player's connection. */
     public static void onTick(ServerGamePacketListenerImpl connection) {
-        ((Owner) connection).networked$debt().onVanillaTick(System.nanoTime(), nanosPerTick(connection.player.server));
+        TickDebt debt = ((Owner) connection).networked$debt();
+        debt.onVanillaTick(System.nanoTime(), nanosPerTick(connection.player.server));
     }
 
     static void catchUp(MinecraftServer server, long now) {
         BUDGET.fill(now);
+
         if (!PlayerTime.isOn() || server.tickRateManager().isSprinting()) {
             return;
         }
+
         List<ServerPlayer> players = List.copyOf(server.getPlayerList().getPlayers());
-        catchUp(server, players, now, true);
-        catchUp(server, players, now, false);
+        catchUpPlayers(server, players, now, true);
+        catchUpPlayers(server, players, now, false);
     }
 
-    private static void catchUp(MinecraftServer server, List<ServerPlayer> players, long now, boolean active) {
+    /** Gives the active or the inactive players the ticks they are due, as long as the budget lasts. */
+    private static void catchUpPlayers(MinecraftServer server, List<ServerPlayer> players, long now, boolean active) {
         long kept = active ? 0 : KEPT_FOR_ACTIVE_NANOS;
-        // Starts with another player each time, or the last ones would never get anything when the time runs out.
-        int first = players.isEmpty() ? 0 : Math.floorMod(turn++, players.size());
+        int first = nextFirstIndex(players.size());
+
         for (int i = 0; i < players.size() && BUDGET.left() > kept; i++) {
             ServerPlayer player = players.get((first + i) % players.size());
             TickDebt debt = ((Owner) player.connection).networked$debt();
+
             if (debt.isActive(now) != active) {
                 continue;
             }
+
             while (BUDGET.left() > kept && debt.isDue(now, nanosPerTick(server)) && canTick(player)) {
-                debt.paid();
-                Cost.ticksMadeUp++;
-                long start = System.nanoTime();
-                extra = true;
-                try {
-                    Results.sendAfter(player.connection, () -> tick(player));
-                } finally {
-                    extra = false;
-                    BUDGET.spend(System.nanoTime() - start);
-                }
+                makeUpTick(player, debt);
             }
+        }
+    }
+
+    /** Starts with another player each time, or the last ones would never get anything when the time runs out. */
+    private static int nextFirstIndex(int playerCount) {
+        if (playerCount == 0) {
+            return 0;
+        }
+
+        int first = Math.floorMod(turn, playerCount);
+        turn++;
+
+        return first;
+    }
+
+    private static void makeUpTick(ServerPlayer player, TickDebt debt) {
+        debt.paid();
+        Cost.ticksMadeUp++;
+
+        long start = System.nanoTime();
+        extra = true;
+
+        try {
+            Results.sendAfter(player.connection, () -> tick(player));
+        } finally {
+            extra = false;
+            BUDGET.spend(System.nanoTime() - start);
         }
     }
 
@@ -80,14 +104,18 @@ public final class PlayerTicks {
     private static void tick(ServerPlayer player) {
         player.setOldPosAndRot();
         player.tickCount++;
+
         long start = System.nanoTime();
+
         if (!EventHooks.fireEntityTickPre(player).isCanceled()) {
             player.tick();
             EventHooks.fireEntityTickPost(player);
         }
+
         if (canTick(player)) {
             player.connection.tick();
         }
+
         Cost.extraTicks += System.nanoTime() - start;
     }
 

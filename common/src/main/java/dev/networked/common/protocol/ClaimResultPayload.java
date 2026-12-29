@@ -9,11 +9,14 @@ import net.minecraft.resources.ResourceLocation;
 
 /** Server to client: the answer to a {@link ClaimItemPayload}. {@code retryAfterMillis} is 0 unless too early. */
 public record ClaimResultPayload(int claimId, int entityId, ClaimStatus status, int retryAfterMillis) implements CustomPacketPayload {
-    public static final Type<ClaimResultPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(NetworkedCommon.MOD_ID, "claim_result"));
+    private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(NetworkedCommon.MOD_ID, "claim_result");
+
+    public static final Type<ClaimResultPayload> TYPE = new Type<>(ID);
+
     public static final StreamCodec<ByteBuf, ClaimResultPayload> CODEC = StreamCodec.composite(
             ByteBufCodecs.VAR_INT, ClaimResultPayload::claimId,
             ByteBufCodecs.VAR_INT, ClaimResultPayload::entityId,
-            ByteBufCodecs.idMapper(i -> ClaimStatus.values()[i], ClaimStatus::ordinal), ClaimResultPayload::status,
+            ByteBufCodecs.idMapper(ordinal -> ClaimStatus.values()[ordinal], ClaimStatus::ordinal), ClaimResultPayload::status,
             ByteBufCodecs.VAR_INT, ClaimResultPayload::retryAfterMillis,
             ClaimResultPayload::new);
 
