@@ -90,8 +90,9 @@ contains the `common` module.
 
 ## Releasing
 
-1. Set `mod_version` in `gradle.properties` and merge that into `main`.
-2. Publish a [new release](https://github.com/Margoovian/Networked/releases/new) on GitHub with a new tag, like `v0.4.0`.
+1. Set `mod_version` in `gradle.properties` on this branch, `mc/26.1.2-neoforge`.
+2. Publish a [new release](https://github.com/Margoovian/Networked/releases/new) on GitHub from this branch, with a new tag like
+   `v0.4.1-26.1.2-neoforge`.
 
 The [release workflow](.github/workflows/release.yml) then builds the server and client jars and attaches them to the release.
 The jars get their version from the tag.

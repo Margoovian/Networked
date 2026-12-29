@@ -103,6 +103,8 @@ when a portal needed a new exit.
   It also asks for the whole view at once, which vanilla only does when it handles the next movement.
 - `PortalExit` loads the other side while the player still stands in the portal, because vanilla has to look at blocks there
   before it knows where the player comes out. Other mods' portals work as before.
+- Nobody stands in an end portal: players fall through it, often into lava. So while the End is not ready, the player stays in
+  the portal, does not tick, and `HeldPackets` holds what they do.
 - The dragon fight asks whether its chunks are loaded, but vanilla waited for them. `EnderDragonFightMixin` only looks.
 
 ### Mods that shorten timers

@@ -42,7 +42,14 @@ public final class PortalExit {
         }
 
         if (portal.isSamePortal((EndPortalBlock) Blocks.END_PORTAL)) {
-            return prepareEndPortal(player);
+            boolean canGo = ((PlayerTicks.Owner) player.connection).networked$arrival().canEnterEnd(player);
+
+            if (!canGo) {
+                // Vanilla sets this only when the player moves, and otherwise does not ask again.
+                portal.setAsInsidePortalThisTick(true);
+            }
+
+            return canGo;
         }
 
         return true;
@@ -76,7 +83,7 @@ public final class PortalExit {
     }
 
     /** Only on the way into the End. The way back leads to the player's bed or the world's spawn. */
-    private static boolean prepareEndPortal(ServerPlayer player) {
+    static boolean prepareEndPortal(ServerPlayer player) {
         ServerLevel end = player.level().getServer().getLevel(Level.END);
 
         if (end == null || player.level() == end) {
