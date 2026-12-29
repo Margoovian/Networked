@@ -6,7 +6,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.fml.ModList;
+import net.minecraftforge.fml.ModList;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
@@ -39,7 +39,7 @@ public final class Ultimine {
             MethodHandles.Lookup lookup = MethodHandles.publicLookup();
             Class<?> modClass = Class.forName("dev.ftb.mods.ftbultimine.FTBUltimine");
             Class<?> dataClass = Class.forName("dev.ftb.mods.ftbultimine.FTBUltiminePlayerData");
-            Object mod = modClass.getMethod("getInstance").invoke(null);
+            Object mod = modClass.getField("instance").get(null);
 
             MethodHandle playerData = lookup
                     .findVirtual(modClass, "getOrCreatePlayerData", MethodType.methodType(dataClass, Player.class))

@@ -34,19 +34,19 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.event.RegisterCommandsEvent;
-import net.neoforged.neoforge.event.level.BlockEvent;
-import net.neoforged.neoforge.event.server.ServerStoppingEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 /**
  * Simulated players for a dedicated server, controlled with {@code /bots <count>}. They live in different places, so each
  * keeps its own chunks and mobs running, and they dig, build, throw and pick up things like a real client would. Every
  * fourth one explores new land.
  */
-final class Bots {
+public final class Bots {
     private static final int APART = 320;
     private static final int BOTS_PER_ROW = 4;
     private static final int DIRT_EACH = 64;
@@ -105,7 +105,7 @@ final class Bots {
     }
 
     @SubscribeEvent
-    void onRegisterCommands(RegisterCommandsEvent event) {
+    public void onRegisterCommands(RegisterCommandsEvent event) {
         var count = Commands.argument("count", IntegerArgumentType.integer(0, 40)).executes(this::changeCount);
         var each = Commands.argument("each", IntegerArgumentType.integer(0, 1_000)).executes(this::changeMobs);
         var networked = Commands.argument("on", BoolArgumentType.bool()).executes(Bots::switchNetworked);
@@ -223,13 +223,17 @@ final class Bots {
         int count = times.size();
         long median = times.get(count / 2) / MICROS_PER_MILLI;
         long percentile95 = times.get(count * 95 / 100) / MICROS_PER_MILLI;
-        long worst = times.getLast() / MICROS_PER_MILLI;
+        long worst = times.get(times.size() - 1) / MICROS_PER_MILLI;
 
         return String.format("%d times: median %d ms, 95%% under %d ms, worst %d ms", count, median, percentile95, worst);
     }
 
     @SubscribeEvent
-    void onServerTick(ServerTickEvent.Post event) {
+    public void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+
         long now = Clock.now();
         this.ticks++;
 
@@ -243,7 +247,7 @@ final class Bots {
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    void onPlace(BlockEvent.EntityPlaceEvent event) {
+    public void onPlace(BlockEvent.EntityPlaceEvent event) {
         for (Bot bot : this.bots) {
             Times times = bot.times();
 
@@ -255,7 +259,7 @@ final class Bots {
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    void onBreak(BlockEvent.BreakEvent event) {
+    public void onBreak(BlockEvent.BreakEvent event) {
         for (Bot bot : this.bots) {
             Times times = bot.times();
 
@@ -322,7 +326,7 @@ final class Bots {
 
     private void setCount(MinecraftServer server, int count) {
         while (this.bots.size() > count) {
-            this.bots.removeLast().client().leave();
+            this.bots.remove(this.bots.size() - 1).client().leave();
         }
 
         while (this.bots.size() < count) {
@@ -449,7 +453,7 @@ final class Bots {
     }
 
     @SubscribeEvent
-    void onStopping(ServerStoppingEvent event) {
+    public void onStopping(ServerStoppingEvent event) {
         this.setCount(event.getServer(), 0);
     }
 }

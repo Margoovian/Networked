@@ -2,28 +2,24 @@ package dev.networked.selftest;
 
 import dev.networked.server.lane.PlayerLane;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.level.BlockEvent;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 /**
  * FTB Ultimine breaks a whole vein when the player breaks one block with a key held. Only registered when it is loaded.
@@ -50,12 +46,10 @@ public final class UltimineTests {
 
     private static final List<BlockPos> VEIN = BlockPos.betweenClosedStream(3, 2, 5, 5, 4, 5).map(BlockPos::immutable).toList();
     private static final BlockPos TARGET = new BlockPos(4, 3, 5);
-    private static final ResourceLocation KEY = ResourceLocation.fromNamespaceAndPath("ftbultimine", "key_pressed_packet");
 
     /** A player with an iron pickaxe in front of the vein. */
     private record Miner(GameTestHelper helper, MockClient client, ItemStack pickaxe) {
         static Miner join(GameTestHelper helper) {
-            repairArchitectury();
             BlockPos.betweenClosed(0, 1, 0, 8, 1, 8).forEach(position -> helper.setBlock(position, Blocks.STONE));
             VEIN.forEach(ore -> helper.setBlock(ore, Blocks.COAL_ORE));
 
@@ -115,7 +109,7 @@ public final class UltimineTests {
         }
 
         private int coalOnTheGround() {
-            AABB testArea = this.helper.getBounds().inflate(2);
+            AABB testArea = GameTestExtras.testArea(this.helper).inflate(2);
             return this.helper.getLevel()
                     .getEntitiesOfClass(ItemEntity.class, testArea, entity -> entity.getItem().is(Items.COAL))
                     .stream()
@@ -124,44 +118,12 @@ public final class UltimineTests {
         }
     }
 
-    /**
-     * Architectury 13.0.12 collects packet types in a HashMap while mods load in parallel, so now and then one gets lost.
-     * Ultimine then fails after each vein, with or without Networked.
-     */
-    static void repairArchitectury() {
-        try {
-            Class<?> aggregator = Class.forName("dev.architectury.impl.NetworkAggregator");
-            Class<?> transformer = Class.forName("dev.architectury.networking.transformers.PacketTransformer");
-
-            for (String name : new String[] {"SendShapePacket", "SyncUltimineTimePacket"}) {
-                Class<?> packet = Class.forName("dev.ftb.mods.ftbultimine.net." + name);
-                registerIfLost(aggregator, transformer, packet);
-            }
-        } catch (ReflectiveOperationException exception) {
-            throw new IllegalStateException(exception);
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static void registerIfLost(Class<?> aggregator, Class<?> transformer, Class<?> packet) throws ReflectiveOperationException {
-        ResourceLocation id = ((CustomPacketPayload.Type<?>) packet.getField("TYPE").get(null)).id();
-
-        Map<Object, Object> codecs = (Map<Object, Object>) aggregator.getField("S2C_CODECS").get(null);
-        codecs.putIfAbsent(id, packet.getField("STREAM_CODEC").get(null));
-
-        Map<Object, Object> transformers = (Map<Object, Object>) aggregator.getField("S2C_TRANSFORMERS").get(null);
-        transformers.putIfAbsent(id, transformer.getMethod("none").invoke(null));
-    }
-
-    /** Built the way Architectury sends the packets of its mods. */
+    /** Built by Ultimine itself, as on the client. */
     static Packet<?> keyPacket(boolean pressed) {
-        CustomPacketPayload.Type<CustomPacketPayload> type = new CustomPacketPayload.Type<>(KEY);
-        byte[] content = {(byte) (pressed ? 1 : 0)};
-
         try {
-            Class<?> payloadClass = Class.forName("dev.architectury.impl.NetworkAggregator$BufCustomPacketPayload");
-            Object payload = payloadClass.getConstructor(CustomPacketPayload.Type.class, byte[].class).newInstance(type, content);
-            return new ServerboundCustomPayloadPacket((CustomPacketPayload) payload);
+            Class<?> messageClass = Class.forName("dev.ftb.mods.ftbultimine.net.KeyPressedPacket");
+            Object message = messageClass.getConstructor(boolean.class).newInstance(pressed);
+            return (Packet<?>) messageClass.getMethod("toPacket").invoke(message);
         } catch (ReflectiveOperationException exception) {
             throw new IllegalStateException(exception);
         }
@@ -313,12 +275,12 @@ public final class UltimineTests {
                     miner.handle();
                     sleep(REMAINING_MILLIS);
 
-                    NeoForge.EVENT_BUS.addListener(BlockEvent.BreakEvent.class, brokenMod);
+                    MinecraftForge.EVENT_BUS.addListener(brokenMod);
 
                     try {
                         miner.client.player.gameMode.tick();
                     } finally {
-                        NeoForge.EVENT_BUS.unregister(brokenMod);
+                        MinecraftForge.EVENT_BUS.unregister(brokenMod);
                     }
                 })
                 .thenIdle(3)

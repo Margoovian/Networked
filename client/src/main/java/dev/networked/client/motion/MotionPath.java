@@ -99,7 +99,7 @@ final class MotionPath {
         }
 
         while (this.last().tick() >= tick) {
-            this.moments.removeLast();
+            this.moments.remove(this.moments.size() - 1);
         }
 
         this.moments.add(this.momentAt(tick, placement));
@@ -164,7 +164,7 @@ final class MotionPath {
         double tick = this.shownTick();
 
         while (this.moments.size() > 2 && this.moments.get(1).tick() <= tick) {
-            this.moments.removeFirst();
+            this.moments.remove(0);
         }
 
         double errorLeft = this.movesInRealTime ? PLAYER_ERROR_LEFT : MOB_ERROR_LEFT;
@@ -268,7 +268,7 @@ final class MotionPath {
     }
 
     private Moment last() {
-        return this.moments.getLast();
+        return this.moments.get(this.moments.size() - 1);
     }
 
     private boolean endsAtRest() {

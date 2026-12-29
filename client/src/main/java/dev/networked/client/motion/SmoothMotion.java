@@ -14,8 +14,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.event.TickEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -38,8 +38,8 @@ public final class SmoothMotion {
     private static final int MOST_HEAD_STEPS = 20;
 
     /**
-     * In blocks. Nobody can see a jump like this happen, so it needs no smoothing. It also leaves entities on Sable's ships
-     * alone: their places are sent as places on the ship, whose blocks are stored very far away.
+     * In blocks. Nobody can see a jump like this happen, so it needs no smoothing. It also leaves entities alone that belong to
+     * mods with moving ships, whose blocks are stored very far away.
      */
     private static final double FAR = 64;
 
@@ -93,7 +93,11 @@ public final class SmoothMotion {
     }
 
     /** Before the entities tick, so that they arrive in the same tick. */
-    public static void onClientTick(ClientTickEvent.Pre event) {
+    public static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.START) {
+            return;
+        }
+
         Minecraft minecraft = Minecraft.getInstance();
 
         if (minecraft.isPaused()) {
@@ -170,22 +174,22 @@ public final class SmoothMotion {
 
     /** The latest place that the server has sent, or null if vanilla knows it. */
     @Nullable
-    private static Placement latest(LivingEntity entity) {
-        MotionPath path = PATHS.get(entity);
+    private static Placement latest(Entity entity) {
+        MotionPath path = entity instanceof LivingEntity living ? PATHS.get(living) : null;
         return path == null ? null : path.latest();
     }
 
-    public static Vec3 latestPosition(LivingEntity entity, Vec3 vanilla) {
+    public static Vec3 latestPosition(Entity entity, Vec3 vanilla) {
         Placement latest = latest(entity);
         return latest == null ? vanilla : latest.position();
     }
 
-    public static float latestYaw(LivingEntity entity, float vanilla) {
+    public static float latestYaw(Entity entity, float vanilla) {
         Placement latest = latest(entity);
         return latest == null ? vanilla : latest.yaw();
     }
 
-    public static float latestPitch(LivingEntity entity, float vanilla) {
+    public static float latestPitch(Entity entity, float vanilla) {
         Placement latest = latest(entity);
         return latest == null ? vanilla : latest.pitch();
     }
@@ -238,7 +242,7 @@ public final class SmoothMotion {
         moving = true;
 
         try {
-            entity.lerpTo(position.x, position.y, position.z, target.yaw(), target.pitch(), steps);
+            entity.lerpTo(position.x, position.y, position.z, target.yaw(), target.pitch(), steps, false);
         } finally {
             moving = false;
         }

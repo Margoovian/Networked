@@ -6,12 +6,12 @@ import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.ModList;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.ModList;
 
 /** The second player. Joins the host's world and leaves when the host closes it. */
-final class RaceGuest {
+public final class RaceGuest {
     private boolean started;
     private boolean connecting;
     private boolean joined;
@@ -22,7 +22,11 @@ final class RaceGuest {
     }
 
     @SubscribeEvent
-    void onClientTick(ClientTickEvent.Post event) {
+    public void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+
         Minecraft minecraft = Minecraft.getInstance();
 
         if (!this.started) {
@@ -51,8 +55,8 @@ final class RaceGuest {
     private static void connectToHost(Minecraft minecraft) {
         String address = RaceProcess.ADDRESS + ":" + RaceProcess.PORT;
         ServerAddress parsedAddress = ServerAddress.parseString(address);
-        ServerData server = new ServerData("Networked race", address, ServerData.Type.OTHER);
+        ServerData server = new ServerData("Networked race", address, false);
 
-        ConnectScreen.startConnecting(minecraft.screen, minecraft, parsedAddress, server, false, null);
+        ConnectScreen.startConnecting(minecraft.screen, minecraft, parsedAddress, server, false);
     }
 }

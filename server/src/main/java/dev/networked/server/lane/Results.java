@@ -1,6 +1,5 @@
 package dev.networked.server.lane;
 
-import dev.networked.server.compat.Ships;
 import dev.networked.server.mixin.ChunkMapAccessor;
 import dev.networked.server.mixin.ServerGamePacketListenerImplAccessor;
 import dev.networked.server.mixin.TrackedEntityAccessor;
@@ -80,7 +79,6 @@ public final class Results {
 
         ServerLevel level = player.serverLevel();
         sendNearbyEntities(player, level);
-        flushConnections(level);
     }
 
     private static void sendChangedBlocks() {
@@ -108,21 +106,9 @@ public final class Results {
         AABB area = player.getBoundingBox().inflate(RANGE);
 
         for (Entity entity : level.getEntities((Entity) null, area, Results::hasNews)) {
-            // On a ship, positions are sent as seen from where the ship was before, which fits only at the next tick.
-            if (Ships.isOnMovingShip(entity)) {
-                continue;
-            }
-
             if (trackedEntities.get(entity.getId()) instanceof TrackedEntityAccessor tracker) {
                 tracker.networked$getServerEntity().sendChanges();
             }
-        }
-    }
-
-    /** During a tick, vanilla holds everything back until the end. */
-    private static void flushConnections(ServerLevel level) {
-        for (ServerPlayer player : level.players()) {
-            player.connection.getConnection().flushChannel();
         }
     }
 

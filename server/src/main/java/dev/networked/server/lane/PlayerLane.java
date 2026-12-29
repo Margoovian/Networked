@@ -12,10 +12,9 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import net.neoforged.neoforge.event.tick.LevelTickEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 /**
  * Lets players act in the middle of a slow tick.
@@ -192,25 +191,21 @@ public final class PlayerLane {
         packetTime += System.nanoTime() - start;
     }
 
+    /** Runs both before and after the tick of a level. */
     @SubscribeEvent
-    static void beforeLevel(LevelTickEvent.Pre event) {
-        atEdge(event);
-    }
-
-    @SubscribeEvent
-    static void afterLevel(LevelTickEvent.Post event) {
-        atEdge(event);
-    }
-
-    private static void atEdge(LevelTickEvent event) {
-        if (event.getLevel() instanceof ServerLevel level) {
+    public static void atEdgeOfLevelTick(TickEvent.LevelTickEvent event) {
+        if (event.level instanceof ServerLevel level) {
             safePoint(level);
         }
     }
 
     /** Drops what vanilla's queue has already run. */
     @SubscribeEvent
-    static void afterTick(ServerTickEvent.Post event) {
+    public static void afterTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+
         runHeld(event.getServer());
         WAITING.removeIf(LaneTask::isDone);
         Cost.onTick();
@@ -226,7 +221,7 @@ public final class PlayerLane {
     }
 
     @SubscribeEvent
-    static void onServerStopped(ServerStoppedEvent event) {
+    public static void onServerStopped(ServerStoppedEvent event) {
         WAITING.clear();
     }
 }

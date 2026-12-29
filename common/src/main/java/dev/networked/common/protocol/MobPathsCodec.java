@@ -1,11 +1,9 @@
 package dev.networked.common.protocol;
 
-import io.netty.buffer.ByteBuf;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.VarInt;
-import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.FriendlyByteBuf;
 
 /**
  * Writes paths in few bytes, and reads back exactly the same ones.
@@ -13,7 +11,7 @@ import net.minecraft.network.codec.StreamCodec;
  * <p>Mobs that a player sees are close to each other, so a path begins with the way from the start of the previous one. Its
  * blocks mostly touch each other, so that each further one is a single byte. Anything else takes more bytes, but works too.
  */
-final class MobPathsCodec implements StreamCodec<ByteBuf, List<MobPath>> {
+final class MobPathsCodec {
     // One byte says how many blocks there are, and has room for two answers.
     private static final int BLOCK_COUNT = 0b0001_1111;
     private static final int HAS_PASSED_FIRST = 0b0010_0000;
@@ -27,36 +25,36 @@ final class MobPathsCodec implements StreamCodec<ByteBuf, List<MobPath>> {
     /** Not the number of any step. The way follows in full. */
     private static final int LONG_STEP = 255;
 
-    @Override
-    public void encode(ByteBuf buffer, List<MobPath> paths) {
-        VarInt.write(buffer, paths.size());
+    private MobPathsCodec() {}
+
+    static void encode(FriendlyByteBuf buffer, List<MobPath> paths) {
+        buffer.writeVarInt(paths.size());
         BlockPos previousStart = BlockPos.ZERO;
 
         for (MobPath path : paths) {
-            VarInt.write(buffer, path.mobId());
+            buffer.writeVarInt(path.mobId());
             writeSummary(buffer, path);
 
             if (path.blocks().isEmpty()) {
                 continue;
             }
 
-            BlockPos start = path.blocks().getFirst();
+            BlockPos start = path.blocks().get(0);
             writeWay(buffer, previousStart, start);
             writeSteps(buffer, path.blocks());
             previousStart = start;
         }
     }
 
-    @Override
-    public List<MobPath> decode(ByteBuf buffer) {
-        int count = VarInt.read(buffer);
+    static List<MobPath> decode(FriendlyByteBuf buffer) {
+        int count = buffer.readVarInt();
         List<MobPath> paths = new ArrayList<>();
         BlockPos previousStart = BlockPos.ZERO;
 
         for (int index = 0; index < count; index++) {
-            int mobId = VarInt.read(buffer);
+            int mobId = buffer.readVarInt();
             int summary = buffer.readUnsignedByte();
-            int targetId = (summary & HAS_TARGET) == 0 ? MobPath.NO_TARGET : VarInt.read(buffer);
+            int targetId = (summary & HAS_TARGET) == 0 ? MobPath.NO_TARGET : buffer.readVarInt();
             int blockCount = summary & BLOCK_COUNT;
             List<BlockPos> blocks = List.of();
 
@@ -71,7 +69,7 @@ final class MobPathsCodec implements StreamCodec<ByteBuf, List<MobPath>> {
         return paths;
     }
 
-    private static void writeSummary(ByteBuf buffer, MobPath path) {
+    private static void writeSummary(FriendlyByteBuf buffer, MobPath path) {
         boolean hasTarget = path.targetId() != MobPath.NO_TARGET;
         int summary = path.blocks().size();
 
@@ -86,11 +84,11 @@ final class MobPathsCodec implements StreamCodec<ByteBuf, List<MobPath>> {
         buffer.writeByte(summary);
 
         if (hasTarget) {
-            VarInt.write(buffer, path.targetId());
+            buffer.writeVarInt(path.targetId());
         }
     }
 
-    private static void writeSteps(ByteBuf buffer, List<BlockPos> blocks) {
+    private static void writeSteps(FriendlyByteBuf buffer, List<BlockPos> blocks) {
         for (int index = 1; index < blocks.size(); index++) {
             BlockPos from = blocks.get(index - 1);
             BlockPos to = blocks.get(index);
@@ -103,7 +101,7 @@ final class MobPathsCodec implements StreamCodec<ByteBuf, List<MobPath>> {
         }
     }
 
-    private static List<BlockPos> readSteps(ByteBuf buffer, BlockPos start, int blockCount) {
+    private static List<BlockPos> readSteps(FriendlyByteBuf buffer, BlockPos start, int blockCount) {
         List<BlockPos> blocks = new ArrayList<>(blockCount);
         BlockPos block = start;
         blocks.add(block);
@@ -127,23 +125,23 @@ final class MobPathsCodec implements StreamCodec<ByteBuf, List<MobPath>> {
         return from.offset(direction / 3 - 1, step / DIRECTIONS + LOWEST_STEP, direction % 3 - 1);
     }
 
-    private static void writeWay(ByteBuf buffer, BlockPos from, BlockPos to) {
+    private static void writeWay(FriendlyByteBuf buffer, BlockPos from, BlockPos to) {
         writeSigned(buffer, to.getX() - from.getX());
         writeSigned(buffer, to.getY() - from.getY());
         writeSigned(buffer, to.getZ() - from.getZ());
     }
 
-    private static BlockPos readWay(ByteBuf buffer, BlockPos from) {
+    private static BlockPos readWay(FriendlyByteBuf buffer, BlockPos from) {
         return from.offset(readSigned(buffer), readSigned(buffer), readSigned(buffer));
     }
 
     /** Small negative numbers would take five bytes otherwise. */
-    private static void writeSigned(ByteBuf buffer, int number) {
-        VarInt.write(buffer, number << 1 ^ number >> 31);
+    private static void writeSigned(FriendlyByteBuf buffer, int number) {
+        buffer.writeVarInt(number << 1 ^ number >> 31);
     }
 
-    private static int readSigned(ByteBuf buffer) {
-        int written = VarInt.read(buffer);
+    private static int readSigned(FriendlyByteBuf buffer) {
+        int written = buffer.readVarInt();
         return written >>> 1 ^ -(written & 1);
     }
 }

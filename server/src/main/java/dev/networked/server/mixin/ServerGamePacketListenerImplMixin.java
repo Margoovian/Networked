@@ -6,6 +6,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.networked.server.RateLimiter;
 import dev.networked.server.ServerConfig;
+import dev.networked.server.clock.ServerClocks;
 import dev.networked.server.clock.Timestamped;
 import dev.networked.server.lane.Arrival;
 import dev.networked.server.lane.HeldPackets;
@@ -138,9 +139,8 @@ abstract class ServerGamePacketListenerImplMixin implements PlayerTicks.Owner {
         }
 
         long now = System.nanoTime();
-        long nanosPerTick = this.player.server.tickRateManager().nanosecondsPerTick();
-        int ticksFrozen = this.networked$moveAllowance.ticks(now, nanosPerTick);
-        int ticksHeld = this.networked$heldPackets.ticksHeld(now, nanosPerTick);
+        int ticksFrozen = this.networked$moveAllowance.ticks(now, ServerClocks.NANOS_PER_TICK);
+        int ticksHeld = this.networked$heldPackets.ticksHeld(now, ServerClocks.NANOS_PER_TICK);
 
         return Math.max(ticksFrozen, ticksHeld);
     }

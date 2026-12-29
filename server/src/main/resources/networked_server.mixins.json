@@ -1,25 +1,32 @@
 {
   "required": true,
   "package": "dev.networked.server.mixin",
-  "compatibilityLevel": "JAVA_21",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "networked_server.refmap.json",
   "minVersion": "0.8",
   "mixins": [
     "ChunkHolderMixin",
     "ChunkMapAccessor",
     "ConnectionMixin",
     "EndDragonFightMixin",
+    "EndPortalBlockMixin",
     "EntityMixin",
     "HopperBlockEntityMixin",
+    "ItemEntityAccessor",
     "ItemEntityMixin",
     "LevelMixin",
     "LivingEntityMixin",
     "MinecraftServerMixin",
     "ServerGamePacketListenerImplAccessor",
     "ServerGamePacketListenerImplMixin",
+    "ServerLevelMixin",
     "ServerPlayerGameModeMixin",
     "ServerPlayerMixin",
     "ServerboundPlayerActionPacketMixin",
     "TrackedEntityAccessor"
+  ],
+  "client": [
+    "IntegratedServerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

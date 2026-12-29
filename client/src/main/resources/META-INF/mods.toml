@@ -1,36 +1,35 @@
 modLoader="javafml"
-loaderVersion="[1,)"
+loaderVersion="[47,)"
 license="MIT"
 
 [[mods]]
 modId="networked_client"
 version="${mod_version}"
 displayName="Networked! (client)"
+# Servers without the mod, and players without it, are fine.
+displayTest="IGNORE_ALL_VERSION"
 logoFile="networked_icon.png"
 description='''
 Shows the result of your actions at once on servers running the server mod.
 '''
 
-[[mixins]]
-config="networked_client.mixins.json"
-
 [[dependencies.networked_client]]
 modId="networked_common"
-type="required"
+mandatory=true
 versionRange="[${mod_version},)"
 ordering="AFTER"
 side="BOTH"
 
 [[dependencies.networked_client]]
-modId="neoforge"
-type="required"
-versionRange="[${neo_version},)"
+modId="forge"
+mandatory=true
+versionRange="[${forge_version_min},)"
 ordering="AFTER"
 side="BOTH"
 
 [[dependencies.networked_client]]
 modId="minecraft"
-type="required"
+mandatory=true
 versionRange="${minecraft_version_range}"
 ordering="AFTER"
 side="BOTH"

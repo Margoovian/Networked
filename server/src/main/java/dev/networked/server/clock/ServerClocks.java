@@ -1,17 +1,16 @@
 package dev.networked.server.clock;
 
-import net.minecraft.server.MinecraftServer;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.server.ServerAboutToStartEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 /** Owns the {@link ServerClock} of the running server. Server thread only. */
 public final class ServerClocks {
-    /** Vanilla's 20 ticks a second. Used until a server starts and says otherwise. */
-    private static final long DEFAULT_NANOS_PER_TICK = 50_000_000L;
+    /** Vanilla's 20 ticks a second. */
+    public static final long NANOS_PER_TICK = 50_000_000L;
 
-    private static ServerClock clock = new ServerClock(System.nanoTime(), DEFAULT_NANOS_PER_TICK);
+    private static ServerClock clock = new ServerClock(System.nanoTime(), NANOS_PER_TICK);
 
     private ServerClocks() {}
 
@@ -20,16 +19,16 @@ public final class ServerClocks {
     }
 
     @SubscribeEvent
-    static void onServerStarting(ServerAboutToStartEvent event) {
-        clock = new ServerClock(System.nanoTime(), nanosPerTick(event.getServer()));
+    public static void onServerStarting(ServerAboutToStartEvent event) {
+        clock = new ServerClock(System.nanoTime(), NANOS_PER_TICK);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
-    static void onServerTick(ServerTickEvent.Pre event) {
-        clock.advance(System.nanoTime(), nanosPerTick(event.getServer()));
-    }
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.START) {
+            return;
+        }
 
-    private static long nanosPerTick(MinecraftServer server) {
-        return server.tickRateManager().nanosecondsPerTick();
+        clock.advance(System.nanoTime(), NANOS_PER_TICK);
     }
 }

@@ -1,47 +1,35 @@
 modLoader="javafml"
-loaderVersion="[1,)"
+loaderVersion="[47,)"
 license="MIT"
 
 [[mods]]
 modId="networked_server"
 version="${mod_version}"
 displayName="Networked! (server)"
+# Servers without the mod, and players without it, are fine.
+displayTest="IGNORE_ALL_VERSION"
 logoFile="networked_icon.png"
 description='''
 Stops a slow server from slowing players down. Works for players without the client mod too.
 '''
 
-[[mixins]]
-config = "networked_server.compat.mixins.json"
-
-[[mixins]]
-config="networked_server.mixins.json"
-
 [[dependencies.networked_server]]
 modId="networked_common"
-type="required"
+mandatory=true
 versionRange="[${mod_version},)"
 ordering="AFTER"
 side="BOTH"
 
 [[dependencies.networked_server]]
-modId="neoforge"
-type="required"
-versionRange="[${neo_version},)"
+modId="forge"
+mandatory=true
+versionRange="[${forge_version_min},)"
 ordering="AFTER"
 side="BOTH"
 
 [[dependencies.networked_server]]
 modId="minecraft"
-type="required"
+mandatory=true
 versionRange="${minecraft_version_range}"
 ordering="AFTER"
 side="BOTH"
-
-[[dependencies.networked_server]]
-modId = "async"
-type = "discouraged"
-reason = "Async ticks entities on several threads. In Networked's stress test this loses items, and Networked cannot speed up actions between entities."
-versionRange = "*"
-ordering = "NONE"
-side = "BOTH"

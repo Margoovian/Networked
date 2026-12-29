@@ -4,11 +4,15 @@ import com.mojang.authlib.GameProfile;
 import dev.networked.common.protocol.ClaimItemPayload;
 import dev.networked.common.protocol.ClaimResultPayload;
 import dev.networked.common.protocol.ClaimStatus;
+import dev.networked.common.protocol.ServerTickPayload;
+import dev.networked.common.protocol.VerdictPayload;
 import dev.networked.server.lane.PlayerLane;
+import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
 import io.netty.channel.embedded.EmbeddedChannel;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,38 +22,38 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.network.Connection;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
-import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
-import net.minecraft.network.protocol.common.ClientboundDisconnectPacket;
-import net.minecraft.network.protocol.common.ClientboundKeepAlivePacket;
-import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
-import net.minecraft.network.protocol.common.ServerboundKeepAlivePacket;
 import net.minecraft.network.protocol.game.ClientboundBlockChangedAckPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
+import net.minecraft.network.protocol.game.ClientboundDisconnectPacket;
+import net.minecraft.network.protocol.game.ClientboundKeepAlivePacket;
 import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
 import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
+import net.minecraft.network.protocol.game.ServerboundCustomPayloadPacket;
+import net.minecraft.network.protocol.game.ServerboundKeepAlivePacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.network.registration.NetworkRegistry;
+import net.minecraftforge.fml.util.thread.SidedThreadGroups;
+import net.minecraftforge.network.NetworkHooks;
 
 /**
  * A survival player whose connection counts as having the Networked client mod. It has its own network thread, and remembers
@@ -59,6 +63,8 @@ import net.neoforged.neoforge.network.registration.NetworkRegistry;
  * {@link #vanillaTick}. Everything except the {@code send} methods must be called on the server thread.
  */
 final class MockClient {
+    private static final ResourceLocation REGISTER_CHANNELS = new ResourceLocation("minecraft", "register");
+
     private static final long ANSWER_TIMEOUT_NANOS = 1_000_000_000L;
 
     /** More than the packets that any test sends before it calls {@link #handleDuringThisTick}. */
@@ -88,28 +94,37 @@ final class MockClient {
     final AtomicInteger timesSentBack = new AtomicInteger();
 
     MockClient(ServerLevel level, String name, Vec3 position) {
-        CommonListenerCookie cookie = CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(), name), false);
+        this.networkThread = Executors.newSingleThreadExecutor(work -> createNetworkThread(name, work));
 
-        ThreadFactory threadFactory = Thread.ofPlatform().daemon().name("Mock network " + name).factory();
-        this.networkThread = Executors.newSingleThreadExecutor(threadFactory);
-
-        this.player = new ServerPlayer(level.getServer(), level, cookie.gameProfile(), cookie.clientInformation());
+        this.player = new ServerPlayer(level.getServer(), level, new GameProfile(UUID.randomUUID(), name));
 
         this.channel = new EmbeddedChannel(this.connection);
         this.channel.pipeline().addFirst(new Recorder());
         negotiate(this.connection);
 
-        level.getServer().getPlayerList().placeNewPlayer(this.connection, this.player, cookie);
+        level.getServer().getPlayerList().placeNewPlayer(this.connection, this.player);
         this.player.setGameMode(GameType.SURVIVAL);
         this.teleport(position);
     }
 
-    /**
-     * Pretends that the client has every mod the server has. Otherwise {@code hasChannel} is false, and mods that expect
-     * their client half fail when the player joins.
-     */
+    /** Forge tells the side by the thread, and refuses packets that arrive on the wrong one. */
+    private static Thread createNetworkThread(String name, Runnable work) {
+        Thread thread = new Thread(SidedThreadGroups.SERVER, work, "Mock network " + name);
+        thread.setDaemon(true);
+
+        return thread;
+    }
+
+    /** Tells the server that the client knows Networked's messages, in the way that clients of other mod loaders do. */
     static void negotiate(Connection connection) {
-        NetworkRegistry.configureMockConnection(connection);
+        List<ResourceLocation> channels = List.of(VerdictPayload.CHANNEL.id(), ClaimResultPayload.CHANNEL.id(), ServerTickPayload.CHANNEL.id());
+        FriendlyByteBuf names = new FriendlyByteBuf(Unpooled.buffer());
+
+        for (ResourceLocation channel : channels) {
+            names.writeCharSequence(channel + "\0", StandardCharsets.UTF_8);
+        }
+
+        NetworkHooks.onCustomPayload(new ServerboundCustomPayloadPacket(REGISTER_CHANNELS, names), connection);
     }
 
     /** Moves the player from the server's side. The client confirms at once, so its own movement keeps working. */
@@ -237,7 +252,7 @@ final class MockClient {
             Thread.onSpinWait();
         }
 
-        return this.results().getFirst();
+        return this.results().get(0);
     }
 
     /** Every answer to the latest claim so far, in order. */
@@ -248,12 +263,13 @@ final class MockClient {
     /** The final answer to the latest claim. Fails if it has not arrived yet. */
     ClaimStatus finalAnswer() {
         List<ClaimStatus> answers = this.answers();
+        ClaimStatus latest = answers.isEmpty() ? ClaimStatus.GRANTED : answers.get(answers.size() - 1);
 
-        if (answers.isEmpty() || !answers.getLast().isFinal()) {
+        if (!latest.isFinal()) {
             throw new GameTestAssertException("The claim never ended. Answers: " + answers);
         }
 
-        return answers.getLast();
+        return latest;
     }
 
     /** How many of an item the server really put in the inventory. */
@@ -263,7 +279,8 @@ final class MockClient {
 
     /** How many of an item this client had been told about when it received the last answer to its latest claim. */
     int countKnownAtLastAnswer(Item item) {
-        int lastAnswer = this.received.lastIndexOf(this.results().getLast());
+        List<ClaimResultPayload> results = this.results();
+        int lastAnswer = this.received.lastIndexOf(results.get(results.size() - 1));
         Map<Integer, ItemStack> knownSlots = new HashMap<>();
 
         for (Object packet : this.received.subList(0, lastAnswer)) {
@@ -312,7 +329,7 @@ final class MockClient {
 
     private Packet<?> nextClaim(ItemEntity item) {
         this.lastClaimId++;
-        return new ServerboundCustomPayloadPacket(new ClaimItemPayload(this.lastClaimId, item.getId()));
+        return ClaimPackets.claim(new ClaimItemPayload(this.lastClaimId, item.getId()));
     }
 
     void send(Packet<?> packet) {
@@ -357,9 +374,11 @@ final class MockClient {
         }
 
         private void record(Object message) {
+            ClaimResultPayload result = ClaimPackets.result(message);
+
             if (message instanceof ClientboundBundlePacket bundle) {
                 bundle.subPackets().forEach(this::handle);
-            } else if (message instanceof ClientboundCustomPayloadPacket custom && custom.payload() instanceof ClaimResultPayload result) {
+            } else if (result != null) {
                 MockClient.this.received.add(result);
             } else if (isInteresting(message)) {
                 MockClient.this.received.add(message);

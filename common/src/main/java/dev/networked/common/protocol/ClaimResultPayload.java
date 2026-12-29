@@ -1,27 +1,24 @@
 package dev.networked.common.protocol;
 
 import dev.networked.common.NetworkedCommon;
-import io.netty.buffer.ByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 
 /** Server to client: the answer to a {@link ClaimItemPayload}. {@code retryAfterMillis} is 0 unless too early. */
-public record ClaimResultPayload(int claimId, int entityId, ClaimStatus status, int retryAfterMillis) implements CustomPacketPayload {
-    private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(NetworkedCommon.MOD_ID, "claim_result");
+public record ClaimResultPayload(int claimId, int entityId, ClaimStatus status, int retryAfterMillis) {
+    private static final ResourceLocation ID = new ResourceLocation(NetworkedCommon.MOD_ID, "claim_result");
 
-    public static final Type<ClaimResultPayload> TYPE = new Type<>(ID);
+    public static final MessageChannel<ClaimResultPayload> CHANNEL =
+            new MessageChannel<>(ID, ClaimResultPayload.class, ClaimResultPayload::write, ClaimResultPayload::read);
 
-    public static final StreamCodec<ByteBuf, ClaimResultPayload> CODEC = StreamCodec.composite(
-            ByteBufCodecs.VAR_INT, ClaimResultPayload::claimId,
-            ByteBufCodecs.VAR_INT, ClaimResultPayload::entityId,
-            ByteBufCodecs.idMapper(ordinal -> ClaimStatus.values()[ordinal], ClaimStatus::ordinal), ClaimResultPayload::status,
-            ByteBufCodecs.VAR_INT, ClaimResultPayload::retryAfterMillis,
-            ClaimResultPayload::new);
+    private void write(FriendlyByteBuf buffer) {
+        buffer.writeVarInt(this.claimId);
+        buffer.writeVarInt(this.entityId);
+        buffer.writeEnum(this.status);
+        buffer.writeVarInt(this.retryAfterMillis);
+    }
 
-    @Override
-    public Type<ClaimResultPayload> type() {
-        return TYPE;
+    private static ClaimResultPayload read(FriendlyByteBuf buffer) {
+        return new ClaimResultPayload(buffer.readVarInt(), buffer.readVarInt(), buffer.readEnum(ClaimStatus.class), buffer.readVarInt());
     }
 }

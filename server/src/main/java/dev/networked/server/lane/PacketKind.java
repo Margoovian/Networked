@@ -1,22 +1,19 @@
 package dev.networked.server.lane;
 
 import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.common.ServerboundClientInformationPacket;
-import net.minecraft.network.protocol.common.ServerboundKeepAlivePacket;
-import net.minecraft.network.protocol.common.ServerboundPongPacket;
 import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.network.protocol.game.ServerboundChangeDifficultyPacket;
 import net.minecraft.network.protocol.game.ServerboundChatCommandPacket;
-import net.minecraft.network.protocol.game.ServerboundChatCommandSignedPacket;
-import net.minecraft.network.protocol.game.ServerboundChunkBatchReceivedPacket;
 import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
-import net.minecraft.network.protocol.game.ServerboundConfigurationAcknowledgedPacket;
+import net.minecraft.network.protocol.game.ServerboundClientInformationPacket;
 import net.minecraft.network.protocol.game.ServerboundJigsawGeneratePacket;
+import net.minecraft.network.protocol.game.ServerboundKeepAlivePacket;
 import net.minecraft.network.protocol.game.ServerboundLockDifficultyPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundMoveVehiclePacket;
 import net.minecraft.network.protocol.game.ServerboundPaddleBoatPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerInputPacket;
+import net.minecraft.network.protocol.game.ServerboundPongPacket;
 import net.minecraft.network.protocol.game.ServerboundSetCommandBlockPacket;
 import net.minecraft.network.protocol.game.ServerboundSetCommandMinecartPacket;
 import net.minecraft.network.protocol.game.ServerboundSetStructureBlockPacket;
@@ -37,30 +34,40 @@ enum PacketKind {
     WAITS;
 
     static PacketKind of(Packet<?> packet) {
-        return switch (packet) {
-            case ServerboundMovePlayerPacket ignored -> QUIET;
-            case ServerboundMoveVehiclePacket ignored -> QUIET;
-            case ServerboundPaddleBoatPacket ignored -> QUIET;
-            case ServerboundPlayerInputPacket ignored -> QUIET;
-            case ServerboundAcceptTeleportationPacket ignored -> QUIET;
-            case ServerboundChunkBatchReceivedPacket ignored -> UPKEEP;
-            case ServerboundClientInformationPacket ignored -> UPKEEP;
-            case ServerboundKeepAlivePacket ignored -> UPKEEP;
-            case ServerboundPongPacket ignored -> UPKEEP;
+        if (isQuiet(packet)) {
+            return QUIET;
+        }
 
-            case ServerboundChatCommandPacket ignored -> WAITS;
-            case ServerboundChatCommandSignedPacket ignored -> WAITS;
-            case ServerboundClientCommandPacket ignored -> WAITS; // Respawning
-            case ServerboundTeleportToEntityPacket ignored -> WAITS;
-            case ServerboundConfigurationAcknowledgedPacket ignored -> WAITS;
-            case ServerboundSetCommandBlockPacket ignored -> WAITS;
-            case ServerboundSetCommandMinecartPacket ignored -> WAITS;
-            case ServerboundSetStructureBlockPacket ignored -> WAITS;
-            case ServerboundJigsawGeneratePacket ignored -> WAITS;
-            case ServerboundChangeDifficultyPacket ignored -> WAITS;
-            case ServerboundLockDifficultyPacket ignored -> WAITS;
+        if (isUpkeep(packet)) {
+            return UPKEEP;
+        }
 
-            default -> ACTION;
-        };
+        return waits(packet) ? WAITS : ACTION;
+    }
+
+    private static boolean isQuiet(Packet<?> packet) {
+        return packet instanceof ServerboundMovePlayerPacket
+                || packet instanceof ServerboundMoveVehiclePacket
+                || packet instanceof ServerboundPaddleBoatPacket
+                || packet instanceof ServerboundPlayerInputPacket
+                || packet instanceof ServerboundAcceptTeleportationPacket;
+    }
+
+    private static boolean isUpkeep(Packet<?> packet) {
+        return packet instanceof ServerboundClientInformationPacket
+                || packet instanceof ServerboundKeepAlivePacket
+                || packet instanceof ServerboundPongPacket;
+    }
+
+    private static boolean waits(Packet<?> packet) {
+        return packet instanceof ServerboundChatCommandPacket
+                || packet instanceof ServerboundClientCommandPacket // Respawning
+                || packet instanceof ServerboundTeleportToEntityPacket
+                || packet instanceof ServerboundSetCommandBlockPacket
+                || packet instanceof ServerboundSetCommandMinecartPacket
+                || packet instanceof ServerboundSetStructureBlockPacket
+                || packet instanceof ServerboundJigsawGeneratePacket
+                || packet instanceof ServerboundChangeDifficultyPacket
+                || packet instanceof ServerboundLockDifficultyPacket;
     }
 }

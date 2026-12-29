@@ -2,17 +2,18 @@ package dev.networked.server.lane;
 
 import com.mojang.logging.LogUtils;
 import dev.networked.server.RateLimiter;
+import dev.networked.server.clock.ServerClocks;
 import java.util.List;
 import net.minecraft.CrashReport;
 import net.minecraft.ReportedException;
 import net.minecraft.network.Connection;
 import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.common.ClientboundDisconnectPacket;
+import net.minecraft.network.protocol.game.ClientboundDisconnectPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
-import net.neoforged.neoforge.event.EventHooks;
+import net.minecraftforge.common.util.FakePlayer;
 import org.slf4j.Logger;
 
 /**
@@ -52,7 +53,7 @@ public final class PlayerTicks {
     /** Called at the start of every tick that vanilla gives a player's connection. */
     public static void onTick(ServerGamePacketListenerImpl connection) {
         TickDebt debt = ((Owner) connection).networked$debt();
-        debt.onVanillaTick(System.nanoTime(), nanosPerTick(connection.player.server));
+        debt.onVanillaTick(System.nanoTime(), ServerClocks.NANOS_PER_TICK);
     }
 
     /** Called again and again while a singleplayer game is paused, when nobody misses any ticks. */
@@ -67,7 +68,7 @@ public final class PlayerTicks {
     static void catchUp(MinecraftServer server, long now) {
         BUDGET.fill(now);
 
-        if (!PlayerTime.isOn() || server.tickRateManager().isSprinting()) {
+        if (!PlayerTime.isOn()) {
             return;
         }
 
@@ -90,7 +91,7 @@ public final class PlayerTicks {
                 continue;
             }
 
-            while (BUDGET.left() > kept && debt.isDue(now, nanosPerTick(server)) && canTick(player)) {
+            while (BUDGET.left() > kept && debt.isDue(now, ServerClocks.NANOS_PER_TICK) && canTick(player)) {
                 makeUpTick(player, debt);
             }
         }
@@ -131,7 +132,7 @@ public final class PlayerTicks {
      * player would stop the whole server.
      */
     private static void kick(ServerPlayer player, Exception exception) {
-        Connection connection = player.connection.getConnection();
+        Connection connection = player.connection.connection;
 
         if (connection.isMemoryConnection()) {
             throw new ReportedException(CrashReport.forThrowable(exception, "Ticking memory connection"));
@@ -145,7 +146,7 @@ public final class PlayerTicks {
     }
 
     private static boolean canTick(ServerPlayer player) {
-        return Results.isPlaying(player) && !player.isFakePlayer() && !player.isDeadOrDying();
+        return Results.isPlaying(player) && !(player instanceof FakePlayer) && !player.isDeadOrDying();
     }
 
     /** What {@code ServerLevel.tickNonPassenger} and then {@code ServerConnectionListener.tick} do. */
@@ -155,9 +156,8 @@ public final class PlayerTicks {
 
         long start = System.nanoTime();
 
-        if (!EventHooks.fireEntityTickPre(player).isCanceled()) {
+        if (Arrival.mayTick(player)) {
             player.tick();
-            EventHooks.fireEntityTickPost(player);
         }
 
         if (canTick(player)) {
@@ -165,9 +165,5 @@ public final class PlayerTicks {
         }
 
         Cost.extraTicks += System.nanoTime() - start;
-    }
-
-    private static long nanosPerTick(MinecraftServer server) {
-        return server.tickRateManager().nanosecondsPerTick();
     }
 }

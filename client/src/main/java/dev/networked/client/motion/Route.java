@@ -137,7 +137,7 @@ final class Route {
             return null;
         }
 
-        Vec3 end = this.waypoints.getLast();
+        Vec3 end = this.waypoints.get(this.waypoints.size() - 1);
         Vec3 position = this.target.get();
         Vec3 positionOnGround = new Vec3(position.x, end.y, position.z);
 

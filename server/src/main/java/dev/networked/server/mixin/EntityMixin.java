@@ -2,11 +2,11 @@ package dev.networked.server.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import dev.networked.server.dev.LagSimulator;
 import dev.networked.server.lane.Arrival;
 import dev.networked.server.lane.PortalExit;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.PortalProcessor;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -16,9 +16,12 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(Entity.class)
 abstract class EntityMixin {
     @Shadow
-    public PortalProcessor portalProcess;
+    protected int portalTime;
 
-    /** NeoForge adds this wait for the chunk that an entity is moved to. Vanilla does without. */
+    @Shadow
+    public abstract int getPortalWaitTime();
+
+    /** Forge adds this wait for the chunk that an entity is moved to. Vanilla does without. */
     @WrapWithCondition(
             method = "setPosRaw",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getChunk(II)Lnet/minecraft/world/level/chunk/LevelChunk;"))
@@ -26,13 +29,22 @@ abstract class EntityMixin {
         return !((Object) this instanceof ServerPlayer player) || !Arrival.canWait(player);
     }
 
-    /** Vanilla asks again in every tick in which the player stands in the portal. */
-    @ModifyExpressionValue(
-            method = "handlePortal",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lnet/minecraft/world/entity/PortalProcessor;processPortalTeleportation(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/Entity;Z)Z"))
-    private boolean networked$prepareExit(boolean isTimeToGo) {
-        return isTimeToGo && (!((Object) this instanceof ServerPlayer player) || PortalExit.prepare(player, this.portalProcess));
+    /** Vanilla asks this in every tick in which the entity stands in the portal. Whoever has to wait cannot go yet. */
+    @ModifyExpressionValue(method = "handleNetherPortal", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;isPassenger()Z"))
+    private boolean networked$prepareExit(boolean cannotGo) {
+        boolean isTimeToGo = !cannotGo && this.portalTime >= this.getPortalWaitTime();
+
+        if (isTimeToGo && (Object) this instanceof ServerPlayer player) {
+            return !PortalExit.prepareNetherPortal(player);
+        }
+
+        return cannotGo;
+    }
+
+    /** Entities that ride another one tick here, and all others in {@link ServerLevelMixin}. */
+    @WrapWithCondition(method = "rideTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;tick()V"))
+    private boolean networked$mayTick(Entity entity) {
+        LagSimulator.beforeEntity(entity);
+        return Arrival.mayTick(entity);
     }
 }

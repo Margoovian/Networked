@@ -4,16 +4,20 @@ import dev.networked.server.ServerConfig;
 import dev.networked.server.lane.PlayerLane;
 import dev.networked.server.lane.PlayerTicks;
 import dev.networked.server.lane.Results;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.function.Consumer;
+import net.minecraft.commands.arguments.ArgumentSignatures;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestSequence;
+import net.minecraft.network.chat.LastSeenMessages;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundBlockChangedAckPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
@@ -34,12 +38,12 @@ import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.fml.util.ObfuscationReflectionHelper;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 /** Players acting in the middle of a tick. Tests run during the tick, so what vanilla would do cannot happen yet. */
 @GameTestHolder("networkedselftest")
@@ -103,7 +107,7 @@ public final class LaneGameTests {
         helper.startSequence()
                 .thenIdle(3)
                 .thenExecute(() -> {
-                    client.send(new ServerboundChatCommandPacket("list"));
+                    client.send(listCommand());
                     client.send(useBlock(helper, LEVER, 1));
                     client.awaitNetwork();
                     reachSafePoint(helper);
@@ -161,7 +165,7 @@ public final class LaneGameTests {
         helper.startSequence()
                 .thenIdle(3)
                 .thenExecute(() -> {
-                    NeoForge.EVENT_BUS.addListener(slowAction);
+                    MinecraftForge.EVENT_BUS.addListener(slowAction);
                     sendLeverUses(helper, client, SLOW_ACTIONS);
 
                     long start = System.nanoTime();
@@ -173,7 +177,7 @@ public final class LaneGameTests {
                 })
                 .thenWaitUntil(() -> helper.assertTrue(handled[0] == SLOW_ACTIONS, "Only " + handled[0] + " actions were handled"))
                 .thenExecute(() -> {
-                    NeoForge.EVENT_BUS.unregister(slowAction);
+                    MinecraftForge.EVENT_BUS.unregister(slowAction);
                     client.leave();
                 })
                 .thenSucceed();
@@ -194,7 +198,7 @@ public final class LaneGameTests {
         helper.startSequence()
                 .thenIdle(3)
                 .thenExecute(() -> {
-                    NeoForge.EVENT_BUS.addListener(counter);
+                    MinecraftForge.EVENT_BUS.addListener(counter);
                     client.received.clear();
                     long start = System.nanoTime();
                     sendLeverUses(helper, client, FLOOD_ACTIONS);
@@ -208,7 +212,7 @@ public final class LaneGameTests {
                     double most = PlayerLane.RESULTS_AT_ONCE + PlayerLane.RESULTS_PER_SECOND * seconds + 1;
                     long results = client.received.stream().filter(ClientboundBlockChangedAckPacket.class::isInstance).count();
 
-                    NeoForge.EVENT_BUS.unregister(counter);
+                    MinecraftForge.EVENT_BUS.unregister(counter);
                     client.leave();
 
                     helper.assertTrue(handled[0] == FLOOD_ACTIONS, "Only " + handled[0] + " actions were handled");
@@ -224,8 +228,8 @@ public final class LaneGameTests {
         client.letServerTick();
         int[] failures = new int[1];
 
-        Consumer<PlayerTickEvent.Pre> failure = event -> {
-            if (event.getEntity() == client.player && PlayerTicks.isExtra()) {
+        Consumer<TickEvent.PlayerTickEvent> failure = event -> {
+            if (event.phase == TickEvent.Phase.START && event.player == client.player && PlayerTicks.isExtra()) {
                 failures[0]++;
                 helper.setBlock(LEVER.above(2), Blocks.GOLD_BLOCK);
                 throw new IllegalStateException("Thrown on purpose by a test");
@@ -235,7 +239,7 @@ public final class LaneGameTests {
         helper.startSequence()
                 .thenIdle(3)
                 .thenExecute(() -> {
-                    NeoForge.EVENT_BUS.addListener(failure);
+                    MinecraftForge.EVENT_BUS.addListener(failure);
 
                     try {
                         // Each time long enough for the player to be owed several ticks, and for the budget to allow one.
@@ -244,7 +248,7 @@ public final class LaneGameTests {
                             reachSafePoint(helper);
                         }
                     } finally {
-                        NeoForge.EVENT_BUS.unregister(failure);
+                        MinecraftForge.EVENT_BUS.unregister(failure);
                     }
 
                     Map<?, ?> changedChunks = ObfuscationReflectionHelper.getPrivateValue(Results.class, null, "CHANGED_CHUNKS");
@@ -271,9 +275,9 @@ public final class LaneGameTests {
         other.letServerTick();
         int[] ticks = new int[2];
 
-        Consumer<PlayerTickEvent.Pre> slowTick = event -> {
-            if (PlayerTicks.isExtra()) {
-                ticks[event.getEntity() == one.player ? 0 : 1]++;
+        Consumer<TickEvent.PlayerTickEvent> slowTick = event -> {
+            if (event.phase == TickEvent.Phase.START && PlayerTicks.isExtra()) {
+                ticks[event.player == one.player ? 0 : 1]++;
                 sleep(SLOW_TICK_MILLIS);
             }
         };
@@ -281,7 +285,7 @@ public final class LaneGameTests {
         helper.startSequence()
                 .thenIdle(3)
                 .thenExecute(() -> {
-                    NeoForge.EVENT_BUS.addListener(slowTick);
+                    MinecraftForge.EVENT_BUS.addListener(slowTick);
 
                     try {
                         for (int round = 0; round < FAIRNESS_ROUNDS; round++) {
@@ -295,7 +299,7 @@ public final class LaneGameTests {
                             reachSafePoint(helper);
                         }
                     } finally {
-                        NeoForge.EVENT_BUS.unregister(slowTick);
+                        MinecraftForge.EVENT_BUS.unregister(slowTick);
                         one.leave();
                         other.leave();
                     }
@@ -389,6 +393,11 @@ public final class LaneGameTests {
         return new ServerboundUseItemOnPacket(InteractionHand.MAIN_HAND, hit, sequence);
     }
 
+    private static Packet<?> listCommand() {
+        LastSeenMessages.Update nothingSeen = new LastSeenMessages.Update(0, new BitSet());
+        return new ServerboundChatCommandPacket("list", Instant.now(), 0L, ArgumentSignatures.EMPTY, nothingSeen);
+    }
+
     private static void sendLeverUses(GameTestHelper helper, MockClient client, int count) {
         for (int sequence = 1; sequence <= count; sequence++) {
             client.send(useBlock(helper, LEVER, sequence));
@@ -432,8 +441,8 @@ public final class LaneGameTests {
             return false;
         }
 
-        boolean blockIsFirst = answers.getFirst() instanceof ClientboundBlockUpdatePacket;
-        boolean ackIsLast = answers.getLast() instanceof ClientboundBlockChangedAckPacket ack && ack.sequence() == sequence;
+        boolean blockIsFirst = answers.get(0) instanceof ClientboundBlockUpdatePacket;
+        boolean ackIsLast = answers.get(1) instanceof ClientboundBlockChangedAckPacket ack && ack.sequence() == sequence;
         return blockIsFirst && ackIsLast;
     }
 
@@ -469,7 +478,7 @@ public final class LaneGameTests {
     }
 
     private static void actAtRandom(GameTestHelper helper, MockClient client, Random random) {
-        AABB surroundings = helper.getBounds().inflate(4);
+        AABB surroundings = GameTestExtras.testArea(helper).inflate(4);
         List<ItemEntity> dirtNearby = helper.getLevel()
                 .getEntitiesOfClass(ItemEntity.class, surroundings, entity -> entity.getItem().is(Items.DIRT));
 
@@ -503,7 +512,7 @@ public final class LaneGameTests {
     }
 
     private static int countLyingDirt(GameTestHelper helper) {
-        AABB surroundings = helper.getBounds().inflate(16);
+        AABB surroundings = GameTestExtras.testArea(helper).inflate(16);
         List<ItemEntity> lyingDirt = helper.getLevel()
                 .getEntitiesOfClass(ItemEntity.class, surroundings, entity -> entity.isAlive() && entity.getItem().is(Items.DIRT));
 
@@ -514,7 +523,7 @@ public final class LaneGameTests {
         int stored = 0;
 
         for (BlockPos position : hoppers) {
-            BaseContainerBlockEntity hopper = helper.getBlockEntity(position);
+            BaseContainerBlockEntity hopper = (BaseContainerBlockEntity) helper.getBlockEntity(position);
             stored += hopper.countItem(Items.DIRT);
         }
 

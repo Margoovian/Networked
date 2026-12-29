@@ -8,21 +8,22 @@ import java.util.ArrayDeque;
 import java.util.Queue;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.Util;
-import net.minecraft.network.HandlerNames;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import net.neoforged.neoforge.event.tick.EntityTickEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 /** Fakes a slow server and a slow connection, for testing. Both are off unless set. */
 public final class LagSimulator {
     private static final String HANDLER_NAME = "networked_delay";
+
+    /** The last part of vanilla's pipeline, which handles the packets. */
+    private static final String PACKET_HANDLER = "packet_handler";
 
     /** The longest that one entity takes while the server is busy. */
     private static final int SLICE_MILLIS = 5;
@@ -59,12 +60,12 @@ public final class LagSimulator {
 
     /** Adds this much round-trip delay for one player, until they leave or the ping is set again. */
     public static void setPing(ServerPlayer player, int millis) {
-        ChannelPipeline pipeline = player.connection.getConnection().channel().pipeline();
+        ChannelPipeline pipeline = player.connection.connection.channel().pipeline();
         DelayHandler handler = (DelayHandler) pipeline.get(HANDLER_NAME);
 
         if (handler == null) {
             handler = new DelayHandler();
-            pipeline.addBefore(HandlerNames.PACKET_HANDLER, HANDLER_NAME, handler);
+            pipeline.addBefore(PACKET_HANDLER, HANDLER_NAME, handler);
         }
 
         handler.oneWayNanos = TimeUnit.MILLISECONDS.toNanos(millis) / 2;
@@ -72,7 +73,11 @@ public final class LagSimulator {
 
     /** Last, so that the lag falls inside the tick's work and not before the tick has begun. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    static void onServerTick(ServerTickEvent.Pre event) throws InterruptedException {
+    public static void onServerTick(TickEvent.ServerTickEvent event) throws InterruptedException {
+        if (event.phase != TickEvent.Phase.START) {
+            return;
+        }
+
         if (tickLagMillis > 0 && spread) {
             busyUntil = Util.getMillis() + tickLagMillis;
         } else if (tickLagMillis > 0) {
@@ -80,13 +85,12 @@ public final class LagSimulator {
         }
     }
 
-    @SubscribeEvent
-    static void onEntityTick(EntityTickEvent.Pre event) throws InterruptedException {
+    /** Called right before an entity ticks. */
+    public static void beforeEntity(Entity entity) {
         if (tickLagMillis <= 0 || !spread) {
             return;
         }
 
-        Entity entity = event.getEntity();
         boolean isOnServer = !entity.level().isClientSide;
 
         if (isOnServer && !(entity instanceof Player)) {
@@ -96,29 +100,37 @@ public final class LagSimulator {
 
     /** With too few entities to fill the time, the rest comes in one piece. */
     @SubscribeEvent
-    static void afterServerTick(ServerTickEvent.Post event) throws InterruptedException {
-        if (tickLagMillis > 0 && spread) {
+    public static void afterServerTick(TickEvent.ServerTickEvent event) {
+        boolean isOver = event.phase == TickEvent.Phase.END;
+
+        if (isOver && tickLagMillis > 0 && spread) {
             beBusy(tickLagMillis);
         }
     }
 
-    private static void beBusy(long mostMillis) throws InterruptedException {
+    private static void beBusy(long mostMillis) {
         long millis = Math.min(mostMillis, busyUntil - Util.getMillis());
 
-        if (millis > 0) {
+        if (millis <= 0) {
+            return;
+        }
+
+        try {
             Thread.sleep(millis);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
         }
     }
 
     @SubscribeEvent
-    static void onJoin(PlayerEvent.PlayerLoggedInEvent event) {
+    public static void onJoin(PlayerEvent.PlayerLoggedInEvent event) {
         if (defaultPingMillis > 0 && event.getEntity() instanceof ServerPlayer player) {
             setPing(player, defaultPingMillis);
         }
     }
 
     @SubscribeEvent
-    static void onServerStopped(ServerStoppedEvent event) {
+    public static void onServerStopped(ServerStoppedEvent event) {
         tickLagMillis = 0;
         defaultPingMillis = 0;
     }

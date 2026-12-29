@@ -4,10 +4,10 @@ import dev.networked.server.ServerConfig;
 import java.util.Optional;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.tick.EntityTickEvent;
+import net.minecraft.world.entity.Entity;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 /**
  * Lets a teleported player wait for the chunks around them, instead of the whole server.
@@ -24,7 +24,7 @@ public final class Arrival {
 
     /** Whether this player may stand in a chunk that is not ready. */
     public static boolean canWait(ServerPlayer player) {
-        return ServerConfig.HOLD_AT_MISSING_CHUNKS.get() && !player.isFakePlayer();
+        return ServerConfig.HOLD_AT_MISSING_CHUNKS.get() && !(player instanceof FakePlayer);
     }
 
     /** Whether the player can tick without waiting for a chunk. If not, the missing chunks are asked for. */
@@ -53,11 +53,15 @@ public final class Arrival {
         }
     }
 
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
-    static void beforeTick(EntityTickEvent.Pre event) {
-        if (event.getEntity() instanceof ServerPlayer player && player.connection instanceof PlayerTicks.Owner owner && !owner.networked$arrival().isOver(player)) {
-            event.setCanceled(true);
-        }
+    /** Whether the entity is not a player who waits. */
+    public static boolean mayTick(Entity entity) {
+        boolean isConnected = entity instanceof ServerPlayer player && player.connection != null;
+
+        return !isConnected || isOverFor((ServerPlayer) entity);
+    }
+
+    private static boolean isOverFor(ServerPlayer player) {
+        return ((PlayerTicks.Owner) player.connection).networked$arrival().isOver(player);
     }
 
     /**
@@ -65,7 +69,7 @@ public final class Arrival {
      * somewhere else, so the server would wait for a chunk that nobody needs.
      */
     @SubscribeEvent
-    static void afterChangingDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+    public static void afterChangingDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
         event.getEntity().mainSupportingBlockPos = Optional.empty();
     }
 }

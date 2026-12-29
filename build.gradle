@@ -1,18 +1,21 @@
 plugins {
-    id 'net.neoforged.moddev' version '2.0.151' apply false
+    id 'net.neoforged.moddev.legacyforge' version '2.0.152' apply false
 }
 
 subprojects {
     apply plugin: 'java-library'
-    apply plugin: 'net.neoforged.moddev'
+    apply plugin: 'net.neoforged.moddev.legacyforge'
 
     version = mod_version
     group = mod_group_id
-    base.archivesName = "networked-${project.name}-${minecraft_version}"
-    java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+    base.archivesName = "networked-${project.name}-${minecraft_version}-neoforge"
+    java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
-    neoForge {
-        version = project.neo_version
+    legacyForge {
+        enable {
+            neoForgeVersion = "${minecraft_version}-${project.neo_version}"
+        }
+
         parchment {
             mappingsVersion = project.parchment_mappings_version
             minecraftVersion = project.parchment_minecraft_version
@@ -21,18 +24,7 @@ subprojects {
 
     repositories {
         mavenCentral()
-        // Only to compile against. Neither mod is needed to run Networked.
-        exclusiveContent {
-            forRepository { maven { url = 'https://maven.ryanhcode.dev/releases' } }
-            filter { includeGroupByRegex 'dev\\.ryanhcode\\..*' }
-        }
     }
-
-    // For ships, as in Create Aeronautics.
-    ext.sable = [
-        "dev.ryanhcode.sable:sable-common-${minecraft_version}:${sable_version}",
-        "dev.ryanhcode.sable-companion:sable-companion-common-${minecraft_version}:${sable_companion_version}"
-    ]
 
     dependencies {
         testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
@@ -44,9 +36,9 @@ subprojects {
     }
 
     tasks.named('processResources', ProcessResources) {
-        var properties = [mod_version: mod_version, neo_version: neo_version, minecraft_version_range: minecraft_version_range]
+        var properties = [mod_version: mod_version, forge_version_min: forge_version_min, minecraft_version_range: minecraft_version_range]
         inputs.properties properties
-        filesMatching('META-INF/neoforge.mods.toml') { expand properties }
+        filesMatching('META-INF/mods.toml') { expand properties }
         from(rootProject.file('LICENSE')) { into 'META-INF' }
     }
 
@@ -57,5 +49,24 @@ subprojects {
             exceptionFormat 'full'
             showStandardStreams = true
         }
+    }
+}
+
+// Mixins name the game's methods as Mojang does. The released game has other names, which the annotation processor looks up.
+configure([project(':server'), project(':client')]) {
+    dependencies {
+        annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+        compileOnly annotationProcessor("io.github.llamalad7:mixinextras-common:${mixinextras_version}")
+        implementation jarJar("io.github.llamalad7:mixinextras-forge:${mixinextras_version}")
+    }
+
+    mixin {
+        add sourceSets.main, "networked_${project.name}.refmap.json"
+    }
+
+    // The released game only finds mixins that are named here.
+    tasks.named('jar', Jar) {
+        var mixinConfigs = fileTree('src/main/resources') { include '*.mixins.json' }.files*.name.sort()
+        manifest.attributes 'MixinConfigs': mixinConfigs.join(',')
     }
 }

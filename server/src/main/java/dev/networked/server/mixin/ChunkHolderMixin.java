@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * Reports every block change that clients have to be told about.
  *
- * <p>Here and not in {@code ServerChunkCache}, because mods with chunks of their own, such as Sable's ships, go around that.
+ * <p>Here and not in {@code ServerChunkCache}, because mods with chunks of their own go around that.
  */
 @Mixin(ChunkHolder.class)
 abstract class ChunkHolderMixin {

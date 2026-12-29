@@ -1,6 +1,7 @@
 package dev.networked.server.mining;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 
@@ -70,7 +71,7 @@ public final class PendingDig {
     int doneAt(int freeAt) {
         int firstTick = Math.max(this.startTick, freeAt);
         double ticksNeeded = Math.ceil(1.0F / this.progressPerTick);
-        int duration = (int) Math.clamp(ticksNeeded, 1, MAX_TICKS);
+        int duration = (int) Mth.clamp(ticksNeeded, 1, MAX_TICKS);
 
         // Vanilla counts the starting tick as a full tick of progress.
         return firstTick + duration - 1;

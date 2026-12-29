@@ -10,16 +10,15 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RenderFrameEvent;
-import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 /**
  * Watches one item at a time through one player's eyes, checking just before each frame is drawn. Runs in both games.
  * It only looks at the inventory and the world, so it measures the same way with and without Networked.
  */
-final class RaceView {
+public final class RaceView {
     /** Longer than a slow tick plus the ping, so an answer that is still on its way is not missed. */
     private static final int SETTLE_MICROS = 400_000;
 
@@ -47,7 +46,7 @@ final class RaceView {
 
     /** Each new item starts a new round. */
     @SubscribeEvent
-    void onJoin(EntityJoinLevelEvent event) {
+    public void onJoin(EntityJoinLevelEvent event) {
         if (!event.getLevel().isClientSide() || !(event.getEntity() instanceof ItemEntity joined)) {
             return;
         }
@@ -77,7 +76,11 @@ final class RaceView {
 
     /** Steps to an item that has been lying nearby for a while. Items dropped within reach need no step. */
     @SubscribeEvent
-    void onClientTick(ClientTickEvent.Pre event) {
+    public void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.START) {
+            return;
+        }
+
         if (!this.watching) {
             ClientConfig.PREDICT_PICKUPS.set(!Files.exists(RaceProcess.VANILLA_ROUND));
             return;
@@ -97,7 +100,11 @@ final class RaceView {
     }
 
     @SubscribeEvent
-    void onFrame(RenderFrameEvent.Pre event) throws IOException {
+    public void onFrame(TickEvent.RenderTickEvent event) throws IOException {
+        if (event.phase != TickEvent.Phase.START) {
+            return;
+        }
+
         Minecraft minecraft = Minecraft.getInstance();
 
         if (!this.watching || minecraft.player == null || minecraft.level == null) {

@@ -19,11 +19,9 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
-import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -34,12 +32,11 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
-import net.neoforged.fml.ModList;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import net.neoforged.neoforge.network.registration.ChannelAttributes;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
+import net.minecraftforge.fml.ModList;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 /** The server side of item claims, called from another thread as the network would. */
 @GameTestHolder("networkedselftest")
@@ -211,7 +208,7 @@ public final class ClaimSmokeTests {
                 alice.read();
 
                 // TT20 also counts "never" up and down, which can make it "in 27 minutes".
-                boolean inMinutes = TT20 && alice.seen.getLast() == ClaimStatus.TOO_EARLY;
+                boolean inMinutes = TT20 && alice.seen.get(alice.seen.size() - 1) == ClaimStatus.TOO_EARLY;
                 ClaimStatus refusal = inMinutes ? ClaimStatus.TOO_EARLY : ClaimStatus.DENIED;
                 alice.expect(helper, ClaimStatus.GRANTED, ClaimStatus.REVOKED, refusal);
 
@@ -226,18 +223,18 @@ public final class ClaimSmokeTests {
         Tester alice = new Tester(helper);
         ItemEntity item = drop(helper, 1);
 
-        Consumer<ItemEntityPickupEvent.Pre> brokenMod = event -> {
-            if (event.getItemEntity() == item) {
+        Consumer<EntityItemPickupEvent> brokenMod = event -> {
+            if (event.getItem() == item) {
                 throw new IllegalStateException("Thrown on purpose by ClaimSmokeTests");
             }
         };
 
         helper.runAfterDelay(2, () -> {
-            NeoForge.EVENT_BUS.addListener(ItemEntityPickupEvent.Pre.class, brokenMod);
+            MinecraftForge.EVENT_BUS.addListener(brokenMod);
             alice.claim(item);
 
             helper.runAfterDelay(3, () -> {
-                NeoForge.EVENT_BUS.unregister(brokenMod);
+                MinecraftForge.EVENT_BUS.unregister(brokenMod);
 
                 helper.assertTrue(ItemClaims.table().holder(item.getId()) == null, "Not released");
                 alice.expect(helper, ClaimStatus.GRANTED, ClaimStatus.REVOKED);
@@ -414,15 +411,13 @@ public final class ClaimSmokeTests {
             helper.setBlock(FLOOR, Blocks.STONE);
 
             ServerLevel level = helper.getLevel();
-            CommonListenerCookie cookie = CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(), "net-claimer"), false);
-            this.player = new ServerPlayer(level.getServer(), level, cookie.gameProfile(), cookie.clientInformation());
+            this.player = new ServerPlayer(level.getServer(), level, new GameProfile(UUID.randomUUID(), "net-claimer"));
 
             Connection connection = new Connection(PacketFlow.SERVERBOUND);
             this.channel = new EmbeddedChannel(connection);
             MockClient.negotiate(connection);
 
-            level.getServer().getPlayerList().placeNewPlayer(connection, this.player, cookie);
-            ChannelAttributes.getOrCreateAdHocChannels(connection).add(ClaimResultPayload.TYPE.id());
+            level.getServer().getPlayerList().placeNewPlayer(connection, this.player);
             this.player.setGameMode(GameType.SURVIVAL);
 
             BlockPos feet = helper.absolutePos(FLOOR.above());
@@ -445,7 +440,9 @@ public final class ClaimSmokeTests {
             Object message = this.channel.readOutbound();
 
             while (message != null) {
-                if (message instanceof ClientboundCustomPayloadPacket packet && packet.payload() instanceof ClaimResultPayload result) {
+                ClaimResultPayload result = ClaimPackets.result(message);
+
+                if (result != null) {
                     this.seen.add(result.status());
                 } else if (message instanceof ClientboundContainerSetSlotPacket) {
                     this.seen.add(INVENTORY_UPDATE);

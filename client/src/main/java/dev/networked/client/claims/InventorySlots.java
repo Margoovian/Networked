@@ -21,7 +21,7 @@ record InventorySlots(Inventory inventory) implements Overlay.Slots<ItemStack> {
     @Override
     public boolean holds(int slot, ItemStack item) {
         ItemStack held = this.inventory.getItem(slot);
-        return !held.isEmpty() && ItemStack.isSameItemSameComponents(held, item);
+        return !held.isEmpty() && ItemStack.isSameItemSameTags(held, item);
     }
 
     @Override
@@ -32,7 +32,7 @@ record InventorySlots(Inventory inventory) implements Overlay.Slots<ItemStack> {
     @Override
     public int limit(ItemStack item) {
         // Vanilla puts a damaged stack in one slot, whatever its size.
-        return item.isDamaged() ? item.getCount() : this.inventory.getMaxStackSize(item);
+        return item.isDamaged() ? item.getCount() : Math.min(this.inventory.getMaxStackSize(), item.getMaxStackSize());
     }
 
     @Override

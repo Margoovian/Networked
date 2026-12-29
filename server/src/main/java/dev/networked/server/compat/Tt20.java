@@ -1,9 +1,9 @@
 package dev.networked.server.compat;
 
 import com.mojang.logging.LogUtils;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.ModList;
-import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
+import net.minecraftforge.event.server.ServerAboutToStartEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.ModList;
 import org.slf4j.Logger;
 
 /**
@@ -38,7 +38,7 @@ public final class Tt20 {
     }
 
     @SubscribeEvent
-    static void onServerStarting(ServerAboutToStartEvent event) {
+    public static void onServerStarting(ServerAboutToStartEvent event) {
         if (!isLoaded()) {
             return;
         }

@@ -3,33 +3,34 @@ package dev.networked.client;
 import dev.networked.client.claims.PickupPredictions;
 import dev.networked.client.mining.MiningPredictions;
 import dev.networked.client.motion.SmoothMotion;
-import dev.networked.common.NetworkedCommon;
 import dev.networked.common.ClientHooks;
+import dev.networked.common.NetworkedCommon;
 import dev.networked.common.protocol.ClaimResultPayload;
 import dev.networked.common.protocol.ServerTickPayload;
 import dev.networked.common.protocol.VerdictPayload;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.fml.ModContainer;
-import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.config.ModConfig;
-import net.neoforged.neoforge.client.gui.ConfigurationScreen;
-import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
-import net.neoforged.neoforge.common.NeoForge;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.fml.ModLoadingContext;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.config.ModConfig;
+import net.minecraftforge.fml.loading.FMLEnvironment;
 
 /** Entry point of the client mod: registers its config and passes ticks and server messages on. */
-@Mod(value = NetworkedClient.MOD_ID, dist = Dist.CLIENT)
+@Mod(NetworkedClient.MOD_ID)
 public final class NetworkedClient implements ClientHooks {
     public static final String MOD_ID = "networked_client";
 
-    public NetworkedClient(ModContainer container) {
-        container.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
-        container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
+    public NetworkedClient() {
+        if (FMLEnvironment.dist.isDedicatedServer()) {
+            return;
+        }
+
+        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         NetworkedCommon.setClientHooks(this);
 
-        NeoForge.EVENT_BUS.addListener(MiningPredictions::onClientTick);
-        NeoForge.EVENT_BUS.addListener(PickupPredictions::onClientTick);
-        NeoForge.EVENT_BUS.addListener(SmoothMotion::onClientTick);
-        NeoForge.EVENT_BUS.addListener(SmoothMotion::onLoggingOut);
+        MinecraftForge.EVENT_BUS.addListener(MiningPredictions::onClientTick);
+        MinecraftForge.EVENT_BUS.addListener(PickupPredictions::onClientTick);
+        MinecraftForge.EVENT_BUS.addListener(SmoothMotion::onClientTick);
+        MinecraftForge.EVENT_BUS.addListener(SmoothMotion::onLoggingOut);
     }
 
     @Override

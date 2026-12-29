@@ -32,11 +32,10 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.common.util.TriState;
-import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Item claims, tested only from the outside: packets in, packets and world changes out.
@@ -72,7 +71,7 @@ public final class ClaimGameTests {
                     scene.expectOnlyOwner(scene.alice);
 
                     int known = scene.alice.countKnownAtLastAnswer(DIRT);
-                    helper.assertValueEqual(known, COUNT, "items the client knew of when COMMITTED arrived");
+                    GameTestExtras.assertValueEqual(known, COUNT, "items the client knew of when COMMITTED arrived");
                 })
                 .thenIdle(A_FEW_TICKS)
                 .thenExecute(() -> {
@@ -132,7 +131,7 @@ public final class ClaimGameTests {
                     .thenExecute(() -> raceForTheItem(scene, round))
                     .thenWaitUntil(() -> expectOneCommittedWinner(scene))
                     .thenExecute(() -> {
-                        helper.assertValueEqual(scene.inWorld(), 0, "items left in round " + round);
+                        GameTestExtras.assertValueEqual(scene.inWorld(), 0, "items left in round " + round);
                         scene.expectTotal(COUNT * (round + 1));
 
                         if (scene.alice.answers().contains(COMMITTED)) {
@@ -145,8 +144,8 @@ public final class ClaimGameTests {
 
         sequence
                 .thenExecute(() -> {
-                    helper.assertValueEqual(scene.alice.count(DIRT), COUNT * aliceWins[0], "items Alice won");
-                    helper.assertValueEqual(scene.bob.count(DIRT), COUNT * bobWins[0], "items Bob won");
+                    GameTestExtras.assertValueEqual(scene.alice.count(DIRT), COUNT * aliceWins[0], "items Alice won");
+                    GameTestExtras.assertValueEqual(scene.bob.count(DIRT), COUNT * bobWins[0], "items Bob won");
                 })
                 .thenExecute(scene::end)
                 .thenSucceed();
@@ -186,7 +185,7 @@ public final class ClaimGameTests {
     private static final Consumer<ClaimScene> HOPPER = scene -> {
         ServerLevel level = scene.helper.getLevel();
         scene.helper.setBlock(UNDER_ITEM, Blocks.HOPPER);
-        HopperBlockEntity hopper = scene.helper.getBlockEntity(UNDER_ITEM);
+        HopperBlockEntity hopper = (HopperBlockEntity) scene.helper.getBlockEntity(UNDER_ITEM);
 
         HopperBlockEntity.suckInItems(level, hopper);
 
@@ -253,8 +252,8 @@ public final class ClaimGameTests {
                 .thenWaitUntil(() -> scene.expectAnswers(scene.alice, GRANTED, COMMITTED))
                 .thenExecute(() -> {
                     helper.assertTrue(scene.item.isRemoved(), "The item is still in the world");
-                    helper.assertValueEqual(scene.alice.count(DIRT), COUNT, "items the claimant got");
-                    helper.assertValueEqual(scene.bob.count(DIRT), 0, "items the rival got");
+                    GameTestExtras.assertValueEqual(scene.alice.count(DIRT), COUNT, "items the claimant got");
+                    GameTestExtras.assertValueEqual(scene.bob.count(DIRT), 0, "items the rival got");
                 })
                 .thenExecute(scene::end)
                 .thenSucceed();
@@ -330,15 +329,15 @@ public final class ClaimGameTests {
     public static void pickupRefusedByAnotherModIsRevoked(GameTestHelper helper) {
         ClaimScene scene = new ClaimScene(helper, WEST_OF_ITEM);
 
-        Consumer<ItemEntityPickupEvent.Pre> otherMod = event -> {
-            if (event.getPlayer() == scene.alice.player) {
-                event.setCanPickup(TriState.FALSE);
+        Consumer<EntityItemPickupEvent> otherMod = event -> {
+            if (event.getEntity() == scene.alice.player) {
+                event.setCanceled(true);
             }
         };
-        NeoForge.EVENT_BUS.addListener(ItemEntityPickupEvent.Pre.class, otherMod);
+        MinecraftForge.EVENT_BUS.addListener(otherMod);
 
         revokedThenFreeForOthers(scene, () -> {})
-                .thenExecute(() -> NeoForge.EVENT_BUS.unregister(otherMod))
+                .thenExecute(() -> MinecraftForge.EVENT_BUS.unregister(otherMod))
                 .thenSucceed();
     }
 
@@ -406,17 +405,17 @@ public final class ClaimGameTests {
                 })
                 .thenWaitUntil(scene.alice::finalAnswer)
                 .thenExecute(() -> {
-                    helper.assertValueEqual(scene.alice.count(DIRT), 64, "items the claimant has");
+                    GameTestExtras.assertValueEqual(scene.alice.count(DIRT), 64, "items the claimant has");
 
                     int known = scene.alice.countKnownAtLastAnswer(DIRT);
-                    helper.assertValueEqual(known, 64, "items the client knew of when the claim ended");
-                    helper.assertValueEqual(scene.inWorld(), COUNT - 2, "items left in the world");
+                    GameTestExtras.assertValueEqual(known, 64, "items the client knew of when the claim ended");
+                    GameTestExtras.assertValueEqual(scene.inWorld(), COUNT - 2, "items left in the world");
 
                     scene.expectFirstAnswer(scene.bob, GRANTED);
                 })
                 .thenWaitUntil(() -> scene.expectAnswers(scene.bob, GRANTED, COMMITTED))
                 .thenExecute(() -> {
-                    helper.assertValueEqual(scene.bob.count(DIRT), COUNT - 2, "items the second player got");
+                    GameTestExtras.assertValueEqual(scene.bob.count(DIRT), COUNT - 2, "items the second player got");
                     scene.expectTotal(62 + COUNT);
                 })
                 .thenExecute(scene::end)
@@ -593,7 +592,7 @@ public final class ClaimGameTests {
                 .thenWaitUntil(scene.alice::finalAnswer)
                 .thenWaitUntil(scene.bob::finalAnswer)
                 .thenExecute(() -> {
-                    helper.assertValueEqual(scene.alice.finalAnswer(), COMMITTED, "the owner's final answer");
+                    GameTestExtras.assertValueEqual(scene.alice.finalAnswer(), COMMITTED, "the owner's final answer");
                     helper.assertTrue(!scene.bob.answers().contains(COMMITTED), "The rival was told COMMITTED");
                     scene.expectOnlyOwner(scene.alice);
                 })

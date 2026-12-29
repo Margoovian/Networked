@@ -1,12 +1,12 @@
 package dev.networked.client.mining;
 
-import dev.networked.common.protocol.Verdict;
 import dev.networked.client.mixin.ClientLevelAccessor;
+import dev.networked.common.protocol.Verdict;
 import dev.networked.common.protocol.VerdictPayload;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.minecraftforge.event.TickEvent;
 
 /** Applies the server's verdicts to the predictions the client is showing. */
 public final class MiningPredictions {
@@ -37,7 +37,11 @@ public final class MiningPredictions {
         }
     }
 
-    public static void onClientTick(ClientTickEvent.Post event) {
+    public static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+
         ClientLevel level = Minecraft.getInstance().level;
 
         if (level == null) {

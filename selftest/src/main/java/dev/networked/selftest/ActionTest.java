@@ -40,17 +40,15 @@ import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RenderFrameEvent;
-import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 /**
  * Does many unrelated things in a real client on a slow server. Nothing in Networked knows about any of them, so this shows
  * whether it works in general.
  */
-final class ActionTest {
+public final class ActionTest {
     /** The address of a dedicated server, or empty to test in singleplayer. */
     private static final String SERVER = System.getProperty("networked.stage.server", "");
 
@@ -165,7 +163,11 @@ final class ActionTest {
     }
 
     @SubscribeEvent
-    void onClientTick(ClientTickEvent.Post event) {
+    public void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+
         if (!this.started) {
             this.startFromTitle();
             return;
@@ -236,9 +238,9 @@ final class ActionTest {
     private static void joinServer(Minecraft minecraft) {
         TitleScreen parent = new TitleScreen();
         ServerAddress address = ServerAddress.parseString(SERVER);
-        ServerData server = new ServerData("Networked", SERVER, ServerData.Type.OTHER);
+        ServerData server = new ServerData("Networked", SERVER, false);
 
-        ConnectScreen.startConnecting(parent, minecraft, address, server, false, null);
+        ConnectScreen.startConnecting(parent, minecraft, address, server, false);
     }
 
     /** Runs once all steps are done. Goes on to the next scenario only after the server has reported its tick counts. */
@@ -281,7 +283,7 @@ final class ActionTest {
     }
 
     private static void ask(int kind, int value, boolean flag) {
-        PacketDistributor.sendToServer(new StageRequest(kind, value, flag));
+        EchoPayload.sendToServer(new StageRequest(kind, value, flag));
     }
 
     /** Client thread. */
@@ -305,7 +307,11 @@ final class ActionTest {
     }
 
     @SubscribeEvent
-    void onFrame(RenderFrameEvent.Pre event) {
+    public void onFrame(TickEvent.RenderTickEvent event) {
+        if (event.phase != TickEvent.Phase.START) {
+            return;
+        }
+
         if (this.nextStep != null && this.minecraft.player != null && RaceProcess.now() >= this.startAt) {
             this.currentStep = this.nextStep;
             this.nextStep = null;
@@ -383,7 +389,7 @@ final class ActionTest {
     private void addEcho() {
         Runnable start = () -> {
             EchoPayload.answered = false;
-            PacketDistributor.sendToServer(EchoPayload.INSTANCE);
+            EchoPayload.sendToServer(EchoPayload.INSTANCE);
         };
         BooleanSupplier done = () -> EchoPayload.answered;
 
@@ -428,7 +434,7 @@ final class ActionTest {
     }
 
     @SubscribeEvent
-    void onItemAppears(EntityJoinLevelEvent event) {
+    public void onItemAppears(EntityJoinLevelEvent event) {
         if (event.getLevel().isClientSide() && event.getEntity() instanceof ItemEntity) {
             this.itemSeenAt = RaceProcess.now();
         }
@@ -730,7 +736,7 @@ final class ActionTest {
         }
 
         if (values.size() == 1) {
-            return String.format("%.1f", values.getFirst());
+            return String.format("%.1f", values.get(0));
         }
 
         return String.format("%.0f (%.0f)", this.median(name, scenario), Collections.max(values));
@@ -753,7 +759,6 @@ final class ActionTest {
                 "actions-" + System.currentTimeMillis(),
                 settings,
                 new WorldOptions(0L, false, false),
-                registries -> registries.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT).createWorldDimensions(),
-                minecraft.screen);
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT).createWorldDimensions());
     }
 }

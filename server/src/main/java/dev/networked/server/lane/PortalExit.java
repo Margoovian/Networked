@@ -5,14 +5,10 @@ import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.PortalProcessor;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiRecord;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.EndPortalBlock;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.NetherPortalBlock;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.portal.PortalForcer;
 
@@ -31,25 +27,15 @@ public final class PortalExit {
 
     private PortalExit() {}
 
-    /** Whether the player can go through without waiting. If not, the missing chunks are asked for. */
-    public static boolean prepare(ServerPlayer player, PortalProcessor portal) {
+    /**
+     * Whether the player can go through a nether portal without waiting. If not, the missing chunks are asked for. The place is
+     * the same as in {@code Entity.findDimensionEntryPoint}.
+     */
+    public static boolean prepareNetherPortal(ServerPlayer player) {
         if (!Arrival.canWait(player)) {
             return true;
         }
 
-        if (portal.isSamePortal((NetherPortalBlock) Blocks.NETHER_PORTAL)) {
-            return prepareNetherPortal(player);
-        }
-
-        if (portal.isSamePortal((EndPortalBlock) Blocks.END_PORTAL)) {
-            return prepareEndPortal(player);
-        }
-
-        return true;
-    }
-
-    /** The same place as in {@link NetherPortalBlock#getPortalDestination}. */
-    private static boolean prepareNetherPortal(ServerPlayer player) {
         ServerLevel origin = player.serverLevel();
         ServerLevel destination = player.server.getLevel(origin.dimension() == Level.NETHER ? Level.OVERWORLD : Level.NETHER);
 
@@ -65,7 +51,7 @@ public final class PortalExit {
         return Destination.prepareAround(destination, exit, REACH);
     }
 
-    /** Like {@link PortalForcer#findClosestPortalPosition}, but without loading the chunk of the portal. */
+    /** Like {@link PortalForcer#findPortalAround}, but without loading the chunk of the portal. */
     private static Optional<BlockPos> findPortal(ServerLevel level, BlockPos target) {
         int distance = level.dimension() == Level.NETHER ? SEARCH_IN_NETHER : SEARCH_ELSEWHERE;
 
@@ -75,14 +61,12 @@ public final class PortalExit {
                 .min(Comparator.comparingDouble(position -> position.distSqr(target)));
     }
 
-    /** Only on the way into the End. The way back leads to the player's bed or the world's spawn. */
-    private static boolean prepareEndPortal(ServerPlayer player) {
-        ServerLevel end = player.server.getLevel(Level.END);
-
-        if (end == null || player.serverLevel() == end) {
+    /** The same for an end portal, but only into the End. The way back leads to the player's bed or the world's spawn. */
+    public static boolean prepareEndPortal(ServerPlayer player, ServerLevel destination) {
+        if (!Arrival.canWait(player) || destination.dimension() != Level.END) {
             return true;
         }
 
-        return Destination.prepareAround(end, ServerLevel.END_SPAWN_POINT, REACH);
+        return Destination.prepareAround(destination, ServerLevel.END_SPAWN_POINT, REACH);
     }
 }

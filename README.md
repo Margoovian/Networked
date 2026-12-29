@@ -5,7 +5,7 @@
 A NeoForge mod that makes a slow server feel normal to play on, including for actions from other mods. It does not raise
 the TPS, but players no longer have to wait for the next tick. The server keeps the final say.
 
-**Minecraft 1.21.1 · NeoForge 21.1.268 or later · [MIT license](LICENSE) · [Discord](https://discord.gg/34NChFBPzA)**
+**Minecraft 1.20.1 · NeoForge 47.1, or Forge 47.4 · [MIT license](LICENSE) · [Discord](https://discord.gg/34NChFBPzA)**
 
 ## What it does
 
@@ -64,7 +64,7 @@ Every part can be switched off by itself, which helps to find out where a bug co
 | `sendMobPaths` | true | Tells clients where mobs plan to walk and whom they are after, for `smoothMotion` |
 | `devTools` | false | Adds the lag and ping commands. Keep it off on real servers |
 
-**Client**, in `config/networked_client-client.toml`, or while playing under *Mods* > *Networked! (client)* > *Config*:
+**Client**, in `config/networked_client-client.toml`:
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -75,7 +75,7 @@ Operators can use `/networked status` to see how much of the server's time Netwo
 
 ## Building
 
-You need Git and a Java 21 JDK. Gradle downloads the rest, including Minecraft and NeoForge.
+You need Git and a Java 21 JDK. Gradle downloads the rest, including Minecraft, NeoForge and the Java 17 that they run on.
 
 ```sh
 git clone https://github.com/Margoovian/Networked.git
@@ -85,8 +85,8 @@ cd Networked
 
 On Windows, use `.\gradlew` in PowerShell. To work in an IDE, open the folder as a Gradle project.
 
-The jars end up in `server/build/libs` and `client/build/libs`, named like `networked-server-1.21.1-0.4.0.jar`. Each already
-contains the `common` module.
+The jars end up in `server/build/libs` and `client/build/libs`, named like
+`networked-server-1.20.1-neoforge-0.4.0.jar`. Each already contains the `common` module.
 
 ## Releasing
 
@@ -126,7 +126,7 @@ To test together with other mods or on a dedicated server, see [docs/COMPATIBILI
 
 ### Trying it by hand
 
-There is no Gradle task for simply playing. Put both jars in the `mods` folder of a NeoForge 1.21.1 instance, set `devTools`
+There is no Gradle task for simply playing. Put both jars in the `mods` folder of a NeoForge 1.20.1 instance, set `devTools`
 to true in the server config and restart the world. Operators can then use:
 
 | Command | What it does |

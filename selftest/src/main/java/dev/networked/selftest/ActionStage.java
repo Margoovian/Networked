@@ -20,15 +20,13 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
-import net.neoforged.neoforge.event.level.BlockEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 /** The server's half of the {@link ActionTest}, in singleplayer or on a dedicated server. */
-final class ActionStage {
+public final class ActionStage {
     /** The height to stand at. A normal world needs a platform in the sky. */
     static final int Y = Integer.getInteger("networked.stage.y", -60);
 
@@ -100,7 +98,7 @@ final class ActionStage {
     }
 
     private void report(int kind, double value) {
-        PacketDistributor.sendToPlayer(this.player, new StageReport(kind, value));
+        EchoPayload.sendToPlayer(this.player, new StageReport(kind, value));
     }
 
     private void prepare(ServerLevel level, ServerPlayer player, boolean slowMobs) {
@@ -187,28 +185,36 @@ final class ActionStage {
     }
 
     @SubscribeEvent
-    void onPlace(BlockEvent.EntityPlaceEvent event) {
+    public void onPlace(BlockEvent.EntityPlaceEvent event) {
         if (event.getEntity() == this.player && this.player != null) {
             this.report(StageReport.PLACED_AT, Clock.now());
         }
     }
 
     @SubscribeEvent
-    void onJoin(EntityJoinLevelEvent event) {
+    public void onJoin(EntityJoinLevelEvent event) {
         if (this.player != null && event.getEntity() instanceof AbstractArrow arrow && arrow.getOwner() == this.player) {
             this.report(StageReport.ARROW_SPEED, arrow.getDeltaMovement().length());
         }
     }
 
     @SubscribeEvent
-    void onServerTick(ServerTickEvent.Post event) {
+    public void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+
         this.serverTicks++;
     }
 
     /** What another mod would use for its own cooldowns. */
     @SubscribeEvent
-    void onPlayerTick(PlayerTickEvent.Post event) {
-        if (event.getEntity() != this.player) {
+    public void onPlayerTick(TickEvent.PlayerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+
+        if (event.player != this.player) {
             return;
         }
 

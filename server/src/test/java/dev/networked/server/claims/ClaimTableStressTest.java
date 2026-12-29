@@ -54,7 +54,7 @@ class ClaimTableStressTest {
         for (int i = 0; i < PLAYERS; i++) {
             UUID player = UUID.randomUUID();
             players.put(player, new PlayerSpot("overworld", 0, 0, 0));
-            threads.add(Thread.ofPlatform().start(() -> this.claimUntilStopped(player)));
+            threads.add(startThread(() -> this.claimUntilStopped(player)));
         }
 
         this.playServer(players);
@@ -73,6 +73,13 @@ class ClaimTableStressTest {
         assertEquals(List.of(), List.copyOf(this.violations).stream().limit(VIOLATIONS_SHOWN).toList());
         System.out.println("Stress: " + this.handedOver.size() + " items handed over, " + this.refused + " grants refused");
         assertTrue(this.handedOver.size() > 1_000 && this.refused > 100, "Too little contention to prove anything");
+    }
+
+    private static Thread startThread(Runnable work) {
+        Thread thread = new Thread(work);
+        thread.start();
+
+        return thread;
     }
 
     private void playServer(Map<UUID, PlayerSpot> players) {

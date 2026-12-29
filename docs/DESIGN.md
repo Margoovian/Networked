@@ -1,6 +1,6 @@
 # Networked!: design
 
-NeoForge 21.1.268, Minecraft 1.21.1, Java 21, Mojang names. Two general
+NeoForge 47.1.106, Minecraft 1.20.1, Java 17, Mojang names. This NeoForge still calls itself Forge in its code. Two general
 mechanisms cover every action. Mining and item pickup have their own code on top, because more can be done for them.
 
 ## The problem
@@ -20,7 +20,7 @@ picking up an item waits for the next tick. When two players want the same item,
 
 | Module | Jar | Package | Contents |
 |---|---|---|---|
-| `common` | bundled in both | `dev.networked.common` | Payloads, `ServerHooks`, `ClientHooks` |
+| `common` | bundled in both | `dev.networked.common` | Messages and their channels, `ServerHooks`, `ClientHooks` |
 | `server` | `networked-server` | `dev.networked.server` | Player lane, player ticks, clock, mining, claims, mob paths, lag simulator |
 | `client` | `networked-client` | `dev.networked.client` | Prediction display and undo, smooth motion |
 | `selftest` | never released | `dev.networked.selftest` | Tests that need a running game |
@@ -85,38 +85,20 @@ over new land on 4 threads: 3 to 4 s out of 22 s, and up to 1.7 s at once. Now o
 - The client stands still in a missing chunk by itself, so nobody is put back. What it did send counts for `MoveAllowance`.
 - After 10 s, vanilla handles the packet and waits, as without Networked.
 
-Not covered: passengers walking on Sable's ships, and mods or blocks that look into a missing chunk. Vaults and trial spawners
-do that when they stand at the edge of one.
+Not covered: mods or blocks that look into a missing chunk.
 
 ### Teleports and portals
 
 These stopped the server for longer than movement: for 3 s when three players teleported into new land, and for almost 5 s
 when a portal needed a new exit.
 
-- A teleported player is at the destination at once, so that commands and other mods see the right place. NeoForge waits for
+- A teleported player is at the destination at once, so that commands and other mods see the right place. Forge waits for
   the chunk there, vanilla does not, and `EntityMixin` skips that wait for players.
 - `Arrival` skips the player's ticks until the chunks around them are ready, for at most 10 s. `HeldPackets` holds what they do.
   It also asks for the whole view at once, which vanilla only does when it handles the next movement.
 - `PortalExit` loads the other side while the player still stands in the portal, because vanilla has to look at blocks there
   before it knows where the player comes out. Other mods' portals work as before.
 - The dragon fight asks whether its chunks are loaded, but vanilla waited for them. `EndDragonFightMixin` only looks.
-
-### Mods that do world work in player ticks
-
-Waves looks for a shore near each player at certain world times, and the server waits for it, for up to 275 ms. World time
-stands still during extra player ticks, so `WavesEventHandlerMixin` skips the search there.
-
-### Moving ships (Sable, Create Aeronautics)
-
-Sable moves all ships once, at the start of a level's tick, and every player tick then moves its player along by the same
-step. With extra player ticks that step was repeated, and players slid off. `ShipMixin` counts the moves of a ship, and:
-
-- `ShipPassengerMixin` moves a player along once per move. A position the client sent after the move already contains it
-  (`ShipPassengerPacketMixin`).
-- `Results` does not send positions of entities on moving ships early, because they would jump by one step.
-- `ItemClaims` allows the ship's last step on top of the normal reach.
-- The blocks of a ship are stored elsewhere, and Sable reports their changes to the chunk directly. So Networked listens in
-  `ChunkHolder.blockChanged`, not in `ServerChunkCache`. Otherwise the acknowledgement went out before the block.
 
 ### Mods that shorten timers
 
@@ -136,7 +118,7 @@ TT20 that the TPS is fine. If a future version of TT20 has no such place, `Tt20`
 ## Mining
 
 1. The server notes when each dig packet *arrived*, on the network thread. `ServerClock` turns the time between start
-   and stop into the ticks a healthy server would have counted, and respects `/tick rate` and `/tick freeze`.
+   and stop into the ticks a healthy server would have counted, at 20 a second.
 2. If enough time has passed, the block breaks at once: `ACCEPTED`. If the stop came a little early, the dig waits in the
    player's `DigQueue` and the client keeps the block hidden: `PENDING`. Otherwise `REJECTED`, and the block returns.
 3. Digs of one player never overlap: the next one starts counting when the one before it is finished. Every dig costs at
@@ -236,12 +218,14 @@ The price: at 5 TPS mobs and players are seen up to 0.6 s late instead of 0.15 t
 a healthy server, because they are slow too.
 
 This changes only what is shown, in `LivingEntity.lerpTo`. Left as in vanilla: items, arrows, boats, minecarts, passengers, and
-everything on Sable's ships. Sable sends those places as places on the ship, which are very far away, so they are easy to tell.
+everything that moves very far at once, as on the ships of some mods.
 
 ## Changing the protocol
 
-Never raise `PROTOCOL_VERSION`: the payloads are optional, but two different versions refuse to connect. Add a new payload
-id instead. Do not add values to `Verdict` or `ClaimStatus` after the first release, because older clients cannot read them.
+Every message has a channel of its own, so that each side can tell which ones the other knows.
+
+Never raise `PROTOCOL_VERSION`: the messages are optional, but two different versions refuse to connect. Add a new
+channel instead. Do not add values to `Verdict` or `ClaimStatus` after the first release, because older clients cannot read them.
 
 ## Lag simulator
 

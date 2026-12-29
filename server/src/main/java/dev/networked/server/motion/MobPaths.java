@@ -17,11 +17,11 @@ import net.minecraft.server.network.ServerPlayerConnection;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.pathfinder.Path;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -60,7 +60,11 @@ public final class MobPaths {
 
     /** Early, so that the message about this tick can take the paths along. */
     @SubscribeEvent(priority = EventPriority.HIGH)
-    static void afterTick(ServerTickEvent.Post event) {
+    public static void afterTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+
         if (!isAnyoneListening(event.getServer())) {
             sentPaths = new IdentityHashMap<>();
             return;
@@ -114,7 +118,7 @@ public final class MobPaths {
 
     /** A player who has just come to see the mob missed what was sent before. */
     @SubscribeEvent
-    static void onStartTracking(PlayerEvent.StartTracking event) {
+    public static void onStartTracking(PlayerEvent.StartTracking event) {
         if (event.getEntity() instanceof ServerPlayer player && event.getTarget() instanceof Mob mob) {
             SentPath sent = sentPaths.get(mob);
 
@@ -126,7 +130,7 @@ public final class MobPaths {
     }
 
     @SubscribeEvent
-    static void onServerStopped(ServerStoppedEvent event) {
+    public static void onServerStopped(ServerStoppedEvent event) {
         sentPaths = new IdentityHashMap<>();
         unsentPaths = new IdentityHashMap<>();
     }
@@ -166,7 +170,8 @@ public final class MobPaths {
     private static boolean isStillRight(SentPath sent, @Nullable Path plan, Mob mob) {
         if (plan == null) {
             // Vanilla forgets a path once the mob is there. Clients should not, or they would guess that it walks on.
-            return isOn() && sent.path().blocks().getLast().closerToCenterThan(mob.position(), ARRIVED);
+            List<BlockPos> blocks = sent.path().blocks();
+            return isOn() && blocks.get(blocks.size() - 1).closerToCenterThan(mob.position(), ARRIVED);
         }
 
         if (plan != sent.plan() || targetOf(mob) != sent.path().targetId()) {

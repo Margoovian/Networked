@@ -31,14 +31,13 @@ import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.common.util.TriState;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 /** The first player, whose game also runs the server. Drops the items, judges every round and prints the results. */
-final class RaceHost {
+public final class RaceHost {
     private static final int GUEST_JOIN_LIMIT_MILLIS = 100_000;
     private static final int RUN_LIMIT_MILLIS = 200_000;
     private static final int ROUND_LIMIT_MILLIS = 8_000;
@@ -132,7 +131,11 @@ final class RaceHost {
     }
 
     @SubscribeEvent
-    void onClientTick(ClientTickEvent.Post event) {
+    public void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+
         Minecraft minecraft = Minecraft.getInstance();
 
         if (!this.started) {
@@ -177,8 +180,7 @@ final class RaceHost {
                 folder,
                 settings,
                 new WorldOptions(0L, false, false),
-                registries -> registries.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT).createWorldDimensions(),
-                minecraft.screen);
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT).createWorldDimensions());
     }
 
     /**
@@ -197,7 +199,11 @@ final class RaceHost {
     }
 
     @SubscribeEvent
-    void onServerTick(ServerTickEvent.Post event) throws IOException {
+    public void onServerTick(TickEvent.ServerTickEvent event) throws IOException {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+
         MinecraftServer server = event.getServer();
         long now = RaceProcess.now();
 
@@ -304,8 +310,8 @@ final class RaceHost {
     }
 
     @SubscribeEvent
-    void onPickup(ItemEntityPickupEvent.Post event) {
-        if (event.getItemEntity() == this.item && event.getPlayer() instanceof ServerPlayer player) {
+    public void onPickup(PlayerEvent.ItemPickupEvent event) {
+        if (event.getOriginalEntity() == this.item && event.getEntity() instanceof ServerPlayer player) {
             this.pickups++;
             this.takenAt = RaceProcess.now();
             this.takenBy = player;
@@ -313,9 +319,9 @@ final class RaceHost {
     }
 
     @SubscribeEvent
-    void beforePickup(ItemEntityPickupEvent.Pre event) {
+    public void beforePickup(EntityItemPickupEvent event) {
         if (this.phase == Phase.RACING && SCENARIOS.get(this.scenarioIndex).refused()) {
-            event.setCanPickup(TriState.FALSE);
+            event.setCanceled(true);
         }
     }
 

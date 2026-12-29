@@ -22,8 +22,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.minecraftforge.event.TickEvent;
 import org.jetbrains.annotations.Nullable;
 
 /** Claims dropped items and shows them as picked up early. Client main thread only. */
@@ -77,7 +76,11 @@ public final class PickupPredictions {
         return session == null ? 0 : session.overlay.total();
     }
 
-    public static void onClientTick(ClientTickEvent.Post event) {
+    public static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+
         Minecraft minecraft = Minecraft.getInstance();
 
         if (minecraft.player == null || minecraft.level == null) {
@@ -256,7 +259,7 @@ public final class PickupPredictions {
 
     /** For a player who just switched to creative, whose inventory screen would make predicted items real. */
     private static void clearPredictionsInCreative(Session session) {
-        if (session.player.hasInfiniteMaterials()) {
+        if (session.player.getAbilities().instabuild) {
             session.overlay.clear();
         }
     }
@@ -289,7 +292,7 @@ public final class PickupPredictions {
      * everything we sent before, so the reply is up to date.
      */
     private static void requestInventory(LocalPlayer player) {
-        if (player.hasInfiniteMaterials()) {
+        if (player.getAbilities().instabuild) {
             return;
         }
 
@@ -313,7 +316,7 @@ public final class PickupPredictions {
             return;
         }
 
-        if (!session.disabled && session.player.connection.hasChannel(ClaimItemPayload.TYPE)) {
+        if (!session.disabled && ClaimItemPayload.CHANNEL.isKnownToServer()) {
             claimTouchedItems(session, now);
         }
     }
@@ -356,7 +359,7 @@ public final class PickupPredictions {
 
     private static void claim(Session session, ItemEntity item, long now) {
         Claim claim = session.book.open(item.getId(), now);
-        PacketDistributor.sendToServer(new ClaimItemPayload(claim.id, claim.entityId));
+        ClaimItemPayload.CHANNEL.sendToServer(new ClaimItemPayload(claim.id, claim.entityId));
 
         double rivalDistance = nearestRivalDistance(session, item);
         boolean failedBefore = session.book.failedBefore(claim.entityId);
@@ -403,7 +406,7 @@ public final class PickupPredictions {
     /** Returns how many items to show as picked up. */
     private static int addToInventory(Session session, Claim claim, ItemStack stack) {
         // The creative inventory screen sends its slots to the server, which would make predicted items real.
-        if (session.player.hasInfiniteMaterials()) {
+        if (session.player.getAbilities().instabuild) {
             return stack.getCount();
         }
 

@@ -19,8 +19,8 @@ import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.LecternMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 /** A pickup into the main inventory while a menu without player slots (a lectern) is open. */
 @GameTestHolder("networkedselftest")
@@ -71,8 +71,8 @@ public final class MenuTests {
             int known = knownInSlot9(alice.received, openedAt[0], closedAt[0]);
             int owned = alice.player.getInventory().getItem(9).getCount();
 
-            helper.assertValueEqual(owned, ClaimScene.COUNT, "dirt in slot 9 on the server");
-            helper.assertValueEqual(known, ClaimScene.COUNT, "dirt in slot 9 on the client's screen");
+            GameTestExtras.assertValueEqual(owned, ClaimScene.COUNT, "dirt in slot 9 on the server");
+            GameTestExtras.assertValueEqual(known, ClaimScene.COUNT, "dirt in slot 9 on the client's screen");
         }).thenExecute(scene::end).thenSucceed();
     }
 

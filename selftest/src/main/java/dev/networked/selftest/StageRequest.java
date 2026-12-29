@@ -1,13 +1,9 @@
 package dev.networked.selftest;
 
-import io.netty.buffer.ByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.FriendlyByteBuf;
 
 /** What the {@link ActionTest} asks of the {@link ActionStage}. */
-record StageRequest(int kind, int value, boolean flag) implements CustomPacketPayload {
+record StageRequest(int kind, int value, boolean flag) {
     /** Sets up a new scenario with {@code value} ms of lag, in one piece if {@code flag} is false. */
     static final int PREPARE = 0;
 
@@ -18,15 +14,13 @@ record StageRequest(int kind, int value, boolean flag) implements CustomPacketPa
     static final int DROP_ITEM = 3;
     static final int COUNT_TICKS = 4;
 
-    static final Type<StageRequest> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("networkedselftest", "request"));
-    static final StreamCodec<ByteBuf, StageRequest> CODEC = StreamCodec.composite(
-            ByteBufCodecs.VAR_INT, StageRequest::kind,
-            ByteBufCodecs.VAR_INT, StageRequest::value,
-            ByteBufCodecs.BOOL, StageRequest::flag,
-            StageRequest::new);
+    void write(FriendlyByteBuf buffer) {
+        buffer.writeVarInt(this.kind);
+        buffer.writeVarInt(this.value);
+        buffer.writeBoolean(this.flag);
+    }
 
-    @Override
-    public Type<StageRequest> type() {
-        return TYPE;
+    static StageRequest read(FriendlyByteBuf buffer) {
+        return new StageRequest(buffer.readVarInt(), buffer.readVarInt(), buffer.readBoolean());
     }
 }

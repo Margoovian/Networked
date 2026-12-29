@@ -7,16 +7,17 @@ dependencies {
     compileOnly project(':common')
     compileOnly project(':server')
     compileOnly project(':client')
-    sable.each { compileOnly(it) { transitive = false } }
+    runtimeOnly "io.github.llamalad7:mixinextras-forge:${mixinextras_version}"
 }
 
-// Each folder run/compat/<set>/ gets its own two runs, with the jars in its mods folder. Mods that only work in a client
-// go into client-mods. See docs/COMPATIBILITY.md.
-def compatSets = (rootProject.file('run/compat').listFiles() ?: []).findAll { new File(it, 'mods').directory }
+// In a released jar, the manifest names the mixins. Here the game has to be told.
+def serverMixins = ['networked_server.mixins.json', 'networked_server.compat.mixins.json']
+def clientMixins = ['networked_client.mixins.json']
+def mixinArguments = { List<String> configs -> configs.collectMany { ['--mixin.config', it] } }
 
 def raceDir = layout.buildDirectory.dir('race').get().asFile
 
-neoForge {
+legacyForge {
     mods {
         networked_common { sourceSet project(':common').sourceSets.main }
         networked_server { sourceSet project(':server').sourceSets.main }
@@ -29,7 +30,7 @@ neoForge {
         gameTestServer {
             type = 'gameTestServer'
             gameDirectory = rootProject.file('run/gametest')
-            systemProperty 'neoforge.enabledGameTestNamespaces', 'networkedselftest'
+            systemProperty 'forge.enabledGameTestNamespaces', 'networkedselftest'
         }
 
         // A real client mining on a deliberately slow server. Prints timings and exits.
@@ -45,26 +46,6 @@ neoForge {
             gameDirectory = rootProject.file('run/actions')
             systemProperty 'networked.selftest', 'actions'
             programArguments.addAll '--width', '480', '--height', '270'
-        }
-
-        compatSets.each { set ->
-            create("compatActions_${set.name}") {
-                client()
-                gameDirectory = new File(set, 'actions')
-                systemProperty 'networked.selftest', 'actions'
-                // -Pstage=127.0.0.1:25565 tests on a dedicated server that runs this mod with -Dnetworked.selftest=dedicated.
-                if (providers.gradleProperty('stage').present) {
-                    systemProperty 'networked.stage.server', providers.gradleProperty('stage').get()
-                    systemProperty 'networked.stage.y', '250'
-                }
-                jvmArguments.add '-Xmx8G'
-                programArguments.addAll '--username', 'Tester', '--width', '480', '--height', '270'
-            }
-            create("compatGameTest_${set.name}") {
-                type = 'gameTestServer'
-                gameDirectory = new File(set, 'gametest')
-                systemProperty 'neoforge.enabledGameTestNamespaces', 'networkedselftest'
-            }
         }
 
         // Two real clients racing for one item. Start both with :selftest:raceTest, not one at a time.
@@ -85,20 +66,20 @@ neoForge {
             programArguments.addAll '--username', 'RaceGuest', '--width', '480', '--height', '270'
             loadedMods = [mods.networked_common, mods.networked_client, mods.networkedselftest]
         }
+
+        configureEach { run ->
+            def hasServerJar = run.name != 'raceGuest'
+            programArguments.addAll mixinArguments(hasServerJar ? serverMixins + clientMixins : clientMixins)
+        }
     }
 }
 
-compatSets.each { set ->
-    [Actions: ['mods', 'client-mods'], GameTest: ['mods']].each { kind, sources ->
-        def copyMods = tasks.register("compatMods${kind}_${set.name}", Sync) {
-            from sources.collect { new File(set, it) }
-            into new File(set, "${kind.toLowerCase()}/mods")
-        }
-        tasks.named("runCompat${kind}_${set.name}") {
-            dependsOn copyMods
-            timeout = Duration.ofMinutes(6)
-        }
-    }
+// Items that an earlier run left on the ground would end up in the hands of this run's mobs.
+def gameTestClean = tasks.register('gameTestClean', Delete) {
+    delete rootProject.file('run/gametest/world')
+}
+tasks.named('runGameTestServer') {
+    dependsOn gameTestClean
 }
 
 // Files from an earlier run would make the guest connect too early.

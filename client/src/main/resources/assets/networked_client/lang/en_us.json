@@ -1,9 +1,0 @@
-{
-  "networked_client.configuration.title": "Networked! settings",
-  "networked_client.configuration.section.networked.client.client.toml": "Settings of this client",
-  "networked_client.configuration.section.networked.client.client.toml.title": "Settings of this client",
-  "networked_client.configuration.predictPickups": "Instant item pickup",
-  "networked_client.configuration.predictPickups.tooltip": "Show dropped items as picked up before the server confirms it.",
-  "networked_client.configuration.smoothMotion": "Smooth motion",
-  "networked_client.configuration.smoothMotion.tooltip": "Keep mobs and other players moving evenly while the server is slow or freezes. Off: they move as in vanilla."
-}

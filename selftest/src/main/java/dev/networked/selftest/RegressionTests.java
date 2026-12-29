@@ -22,9 +22,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.fml.util.ObfuscationReflectionHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 /** Bugs found in review. Each of these failed before it was fixed. */
 @GameTestHolder("networkedselftest")
@@ -39,6 +39,9 @@ public final class RegressionTests {
 
     private static final BlockPos FIRST = new BlockPos(3, 2, 4);
     private static final BlockPos SECOND = new BlockPos(5, 2, 4);
+
+    /** {@code ItemEntity.pickupDelay}, by its name in the released game. */
+    private static final String PICKUP_DELAY = "f_31986_";
 
     private static MockClient joinMiner(GameTestHelper helper) {
         BlockPos.betweenClosed(0, 1, 0, 8, 1, 8).forEach(position -> helper.setBlock(position, Blocks.STONE));
@@ -55,7 +58,7 @@ public final class RegressionTests {
     }
 
     private static int countDropped(GameTestHelper helper, Item item) {
-        AABB testArea = helper.getBounds().inflate(2);
+        AABB testArea = GameTestExtras.testArea(helper).inflate(2);
         return helper.getLevel().getEntitiesOfClass(ItemEntity.class, testArea, entity -> entity.getItem().is(item)).size();
     }
 
@@ -279,7 +282,7 @@ public final class RegressionTests {
     public static void directlyWrittenDelayIsNoticed(GameTestHelper helper) {
         ClaimScene scene = new ClaimScene(helper, ClaimScene.WEST_OF_ITEM);
 
-        ObfuscationReflectionHelper.setPrivateValue(ItemEntity.class, scene.item, 6000, "pickupDelay");
+        ObfuscationReflectionHelper.setPrivateValue(ItemEntity.class, scene.item, 6000, PICKUP_DELAY);
 
         scene
                 .afterAFewTicks(() -> scene.expectFirstAnswer(scene.alice, ClaimStatus.TOO_EARLY))

@@ -1,28 +1,27 @@
 package dev.networked.selftest;
 
 import com.mojang.logging.LogUtils;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTestBatch;
-import net.minecraft.gametest.framework.GameTestBatchFactory;
 import net.minecraft.gametest.framework.GameTestInfo;
-import net.minecraft.gametest.framework.GameTestRegistry;
 import net.minecraft.gametest.framework.GameTestRunner;
 import net.minecraft.gametest.framework.GameTestTicker;
 import net.minecraft.gametest.framework.MultipleTestTracker;
-import net.minecraft.gametest.framework.StructureGridSpawner;
 import net.minecraft.server.level.ServerLevel;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.event.RegisterCommandsEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
 import org.slf4j.Logger;
 
 /**
- * Runs the game tests on a normal dedicated server with {@code /networkedtests}. NeoForge only offers them in a development
+ * Runs the game tests on a normal dedicated server with {@code /networkedtests}. Forge only offers them in a development
  * environment, where some big mods refuse to load.
  */
-final class PackTests {
+public final class PackTests {
     private static final Logger LOGGER = LogUtils.getLogger();
 
     /** Far away from everything else in the world. */
@@ -33,7 +32,7 @@ final class PackTests {
     private MultipleTestTracker tracker;
 
     @SubscribeEvent
-    void onRegisterCommands(RegisterCommandsEvent event) {
+    public void onRegisterCommands(RegisterCommandsEvent event) {
         var command = Commands.literal("networkedtests")
                 .requires(source -> source.hasPermission(4))
                 .executes(context -> {
@@ -45,37 +44,36 @@ final class PackTests {
     }
 
     private void start(ServerLevel level) {
-        if (GameTestRegistry.getAllTestFunctions().isEmpty()) {
-            registerTests();
-        }
+        Collection<GameTestInfo> tests = GameTestRunner.runTestBatches(
+                ScannedTests.batchesOf(testClasses()),
+                FIRST_STRUCTURE,
+                Rotation.NONE,
+                level,
+                GameTestTicker.SINGLETON,
+                STRUCTURES_PER_ROW);
 
-        Collection<GameTestBatch> batches = GameTestBatchFactory.fromTestFunction(GameTestRegistry.getAllTestFunctions(), level);
-        StructureGridSpawner spawner = new StructureGridSpawner(FIRST_STRUCTURE, STRUCTURES_PER_ROW, false);
-        GameTestRunner runner = GameTestRunner.Builder.fromBatches(batches, level).newStructureSpawner(spawner).build();
-
-        this.tracker = new MultipleTestTracker(runner.getTestInfos());
-        runner.start();
+        this.tracker = new MultipleTestTracker(tests);
     }
 
-    private static void registerTests() {
-        Class<?>[] ownTests = {
-            ClaimGameTests.class,
-            ClaimSmokeTests.class,
-            LaneGameTests.class,
-            MenuTests.class,
-            MiningGameTests.class,
-            RegressionTests.class
-        };
+    private static List<Class<?>> testClasses() {
+        List<Class<?>> classes = new ArrayList<>(List.of(
+                ClaimGameTests.class,
+                ClaimSmokeTests.class,
+                LaneGameTests.class,
+                MenuTests.class,
+                MiningGameTests.class,
+                RegressionTests.class));
 
-        for (Class<?> tests : ownTests) {
-            GameTestRegistry.register(tests);
-        }
-
-        SelfTestMod.testsForOtherMods().forEach(GameTestRegistry::register);
+        classes.addAll(SelfTestMod.testsForOtherMods());
+        return classes;
     }
 
     @SubscribeEvent
-    void onServerTick(ServerTickEvent.Post event) {
+    public void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+
         if (this.tracker == null) {
             return;
         }

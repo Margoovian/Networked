@@ -20,8 +20,8 @@ import net.minecraft.world.phys.Vec3;
 /** Prepares the chunks that vanilla looks at when it moves or ticks a player. It would wait for those that are not there. */
 final class Destination {
     /**
-     * In blocks. Nobody gets this far with one packet. On Sable's ships, clients send places on the ship, whose blocks are
-     * stored very far away, and Sable turns them into real ones later.
+     * In blocks. Nobody gets this far with one packet. Mods with moving ships store the blocks of a ship very far away, and
+     * their clients may send places there.
      */
     private static final double FAR = 32;
 
@@ -50,11 +50,15 @@ final class Destination {
 
         ServerPlayer player = sender.player;
 
-        return switch (packet) {
-            case ServerboundMovePlayerPacket move -> prepare(player, move.getX(player.getX()), move.getZ(player.getZ()));
-            case ServerboundMoveVehiclePacket move -> prepare(player.getRootVehicle(), move.getX(), move.getZ());
-            default -> true;
-        };
+        if (packet instanceof ServerboundMovePlayerPacket move) {
+            return prepare(player, move.getX(player.getX()), move.getZ(player.getZ()));
+        }
+
+        if (packet instanceof ServerboundMoveVehiclePacket move) {
+            return prepare(player.getRootVehicle(), move.getX(), move.getZ());
+        }
+
+        return true;
     }
 
     /** The same for a tick of a player who stays there. */

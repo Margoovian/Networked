@@ -29,10 +29,9 @@ import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.event.level.BlockEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
 import org.slf4j.Logger;
 
 /**
@@ -100,7 +99,11 @@ public final class ClientMiningTest {
     private volatile boolean refuse;
 
     @SubscribeEvent
-    public void onClientTick(ClientTickEvent.Post event) throws ReflectiveOperationException, InterruptedException {
+    public void onClientTick(TickEvent.ClientTickEvent event) throws ReflectiveOperationException, InterruptedException {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+
         Minecraft minecraft = Minecraft.getInstance();
 
         if (!this.worldRequested) {
@@ -204,7 +207,7 @@ public final class ClientMiningTest {
     }
 
     private void dig(Minecraft minecraft, Scenario scenario, BlockPos target, long elapsed) throws ReflectiveOperationException, InterruptedException {
-        boolean stutterDue = scenario.stutter() && !this.stuttered && target.equals(BLOCKS.getLast());
+        boolean stutterDue = scenario.stutter() && !this.stuttered && target.equals(BLOCKS.get(BLOCKS.size() - 1));
 
         // Only once the client may start the block, so that the freeze comes right before it.
         if (stutterDue && gameModeField("destroyDelay").getInt(minecraft.gameMode) == 0) {
@@ -343,7 +346,11 @@ public final class ClientMiningTest {
     }
 
     @SubscribeEvent
-    public void onServerTick(ServerTickEvent.Post event) {
+    public void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+
         long now = Util.getMillis();
 
         if (this.running) {
@@ -388,7 +395,6 @@ public final class ClientMiningTest {
                 "selftest-" + System.currentTimeMillis(),
                 settings,
                 new WorldOptions(0L, false, false),
-                registries -> registries.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT).createWorldDimensions(),
-                minecraft.screen);
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT).createWorldDimensions());
     }
 }

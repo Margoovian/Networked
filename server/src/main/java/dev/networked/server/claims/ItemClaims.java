@@ -5,7 +5,7 @@ import dev.networked.common.protocol.ClaimResultPayload;
 import dev.networked.common.protocol.ClaimStatus;
 import dev.networked.server.RateLimiter;
 import dev.networked.server.ServerConfig;
-import dev.networked.server.compat.Ships;
+import dev.networked.server.mixin.ItemEntityAccessor;
 import io.netty.util.Attribute;
 import io.netty.util.AttributeKey;
 import java.util.HashMap;
@@ -21,12 +21,11 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
-import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
-import net.neoforged.neoforge.event.server.ServerStoppedEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -122,7 +121,7 @@ public final class ItemClaims {
     }
 
     private static RateLimiter limiter(ServerPlayer player, long nowNanos) {
-        Attribute<RateLimiter> attribute = player.connection.getConnection().channel().attr(LIMITER);
+        Attribute<RateLimiter> attribute = player.connection.connection.channel().attr(LIMITER);
         RateLimiter limiter = attribute.get();
 
         if (limiter != null) {
@@ -218,15 +217,13 @@ public final class ItemClaims {
         return !clock.networked$neverPickable() && clock.networked$pickableAtNanos() - System.nanoTime() <= 0;
     }
 
-    /** Vanilla's pickup box, plus the tolerance and however far a moving ship has just carried either of them. */
+    /** Vanilla's pickup box, plus the tolerance. */
     private static boolean canTouch(ServerPlayer player, ItemEntity item) {
         if (!isPlaying(player) || !player.isAlive() || player.isSpectator()) {
             return false;
         }
 
-        AABB pickupBox = vanillaPickupBox(player);
-        double shipMovement = Math.max(Ships.lastStep(player), Ships.lastStep(item));
-        AABB reach = pickupBox.inflate(TOLERANCE + shipMovement);
+        AABB reach = vanillaPickupBox(player).inflate(TOLERANCE);
 
         return reach.intersects(item.getBoundingBox());
     }
@@ -277,13 +274,15 @@ public final class ItemClaims {
 
     /** Does nothing for players without the mod. */
     private static void reply(ServerPlayer player, ClaimItemPayload claim, ClaimStatus status, int retryAfterMillis) {
-        if (player.connection.hasChannel(ClaimResultPayload.TYPE)) {
-            PacketDistributor.sendToPlayer(player, new ClaimResultPayload(claim.claimId(), claim.entityId(), status, retryAfterMillis));
-        }
+        ClaimResultPayload.CHANNEL.sendTo(player, new ClaimResultPayload(claim.claimId(), claim.entityId(), status, retryAfterMillis));
     }
 
     @SubscribeEvent
-    static void onServerTick(ServerTickEvent.Pre event) {
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.START) {
+            return;
+        }
+
         Map<Integer, ClaimTable.Item> items = new HashMap<>();
         Map<UUID, ClaimTable.PlayerSpot> players = new HashMap<>();
 
@@ -297,7 +296,7 @@ public final class ItemClaims {
     /** Only items near a player, since no other can be claimed. */
     private static void collect(MinecraftServer server, Map<Integer, ClaimTable.Item> items, Map<UUID, ClaimTable.PlayerSpot> players) {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            boolean canClaim = player.isAlive() && !player.isSpectator() && player.connection.hasChannel(ClaimResultPayload.TYPE);
+            boolean canClaim = player.isAlive() && !player.isSpectator() && ClaimResultPayload.CHANNEL.isKnownTo(player);
 
             if (canClaim) {
                 Object dimension = player.level().dimension();
@@ -325,25 +324,27 @@ public final class ItemClaims {
     private static ClaimTable.Item describe(ItemEntity item, Object dimension, long pickableAtNanos) {
         Vec3 middle = item.getBoundingBox().getCenter();
 
-        return new ClaimTable.Item(item.getId(), dimension, middle.x, middle.y, middle.z, pickableAtNanos, item.getTarget());
+        return new ClaimTable.Item(item.getId(), dimension, middle.x, middle.y, middle.z, pickableAtNanos, ((ItemEntityAccessor) item).networked$getTarget());
     }
 
     @SubscribeEvent
-    static void onPickedUp(ItemEntityPickupEvent.Post event) {
-        if (event.getCurrentStack().isEmpty()) {
-            TABLE.markTaken(event.getItemEntity().getId(), event.getPlayer().getUUID(), System.nanoTime());
+    public static void onPickedUp(PlayerEvent.ItemPickupEvent event) {
+        ItemEntity item = event.getOriginalEntity();
+
+        if (item.getItem().isEmpty()) {
+            TABLE.markTaken(item.getId(), event.getEntity().getUUID(), System.nanoTime());
         }
     }
 
     @SubscribeEvent
-    static void onLeaveLevel(EntityLeaveLevelEvent event) {
+    public static void onLeaveLevel(EntityLeaveLevelEvent event) {
         if (event.getEntity() instanceof ItemEntity item && !event.getLevel().isClientSide()) {
             TABLE.markGone(item.getId());
         }
     }
 
     @SubscribeEvent
-    static void onServerStopped(ServerStoppedEvent event) {
+    public static void onServerStopped(ServerStoppedEvent event) {
         TABLE.clear();
     }
 }

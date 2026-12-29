@@ -23,6 +23,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerPlayerGameMode;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.common.util.FakePlayer;
 import org.objectweb.asm.Opcodes;
 import org.slf4j.Logger;
 import org.spongepowered.asm.mixin.Final;
@@ -149,7 +150,7 @@ abstract class ServerPlayerGameModeMixin implements DigTimer {
     @Unique
     private boolean networked$shouldUseRealTime() {
         // Fake players belong to other mods, which decide for themselves how fast they tick.
-        if (!ServerConfig.REAL_TIME_MINING.get() || this.player.isFakePlayer()) {
+        if (!ServerConfig.REAL_TIME_MINING.get() || this.player instanceof FakePlayer) {
             return false;
         }
 

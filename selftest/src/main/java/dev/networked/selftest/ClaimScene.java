@@ -74,8 +74,8 @@ final class ClaimScene {
     ClaimResultPayload expectFirstAnswer(MockClient client, ClaimStatus expected) {
         ClaimResultPayload answer = client.claimDuringThisTick(this.item);
 
-        this.helper.assertValueEqual(answer.status(), expected, "the first answer");
-        this.helper.assertValueEqual(answer.entityId(), this.item.getId(), "the entity in the answer");
+        GameTestExtras.assertValueEqual(answer.status(), expected, "the first answer");
+        GameTestExtras.assertValueEqual(answer.entityId(), this.item.getId(), "the entity in the answer");
 
         boolean retryTimeIsRight = expected == ClaimStatus.TOO_EARLY || answer.retryAfterMillis() == 0;
         this.helper.assertTrue(retryTimeIsRight, expected + " came with a retry time");
@@ -84,7 +84,7 @@ final class ClaimScene {
     }
 
     void expectAnswers(MockClient client, ClaimStatus... expected) {
-        this.helper.assertValueEqual(client.answers(), List.of(expected), "the answers");
+        GameTestExtras.assertValueEqual(client.answers(), List.of(expected), "the answers");
     }
 
     void expectNoGrant(MockClient client) {
@@ -92,18 +92,18 @@ final class ClaimScene {
     }
 
     void expectNobodyHasIt() {
-        this.helper.assertValueEqual(this.inInventories(), 0, "items in inventories");
+        GameTestExtras.assertValueEqual(this.inInventories(), 0, "items in inventories");
         this.helper.assertTrue(this.item.isAlive(), "The item is gone");
-        this.helper.assertValueEqual(this.inWorld(), COUNT, "items in the world");
+        GameTestExtras.assertValueEqual(this.inWorld(), COUNT, "items in the world");
     }
 
     void expectOnlyOwner(MockClient owner) {
-        this.helper.assertValueEqual(owner.count(DIRT), COUNT, "items the owner has");
+        GameTestExtras.assertValueEqual(owner.count(DIRT), COUNT, "items the owner has");
         this.expectTotal(COUNT);
     }
 
     void expectTotal(int expected) {
-        this.helper.assertValueEqual(this.inInventories() + this.inWorld(), expected, "items in total");
+        GameTestExtras.assertValueEqual(this.inInventories() + this.inWorld(), expected, "items in total");
     }
 
     private int inInventories() {
@@ -111,7 +111,7 @@ final class ClaimScene {
     }
 
     int inWorld() {
-        AABB surroundings = this.helper.getBounds().inflate(2);
+        AABB surroundings = GameTestExtras.testArea(this.helper).inflate(2);
 
         List<ItemEntity> dirtInWorld = this.helper.getLevel()
                 .getEntitiesOfClass(ItemEntity.class, surroundings, entity -> entity.getItem().is(DIRT));
