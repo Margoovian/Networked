@@ -11,7 +11,7 @@ Networked handles those actions during the tick, and times players by the clock 
 | Jar | Goes on | What it does |
 |---|---|---|
 | `networked-server` | The server | Most of the work, for every player, with or without the client jar |
-| `networked-client` | Each player, optional | Instant item pickup and smoother mining. Does nothing without the server jar |
+| `networked-client` | Each player, optional | Instant item pickup, smoother mining, and mobs and players that move evenly on a slow server. Does nothing without the server jar |
 
 Singleplayer needs both. Requires Minecraft 1.21.1 and NeoForge 21.1.268 or later. If you used Better Client Prediction, this
 mod's old name, delete its `bcp-*.jar` files first.
@@ -39,7 +39,7 @@ The jars end up in `server/build/libs` and `client/build/libs`. Each already con
 |---|---|
 | `common` | The network messages that the server and client share |
 | `server` | Handling actions during a tick, player timers, mining, item claims, fixes for other mods, lag simulator |
-| `client` | Showing results early, and undoing them if the server disagrees |
+| `client` | Showing results early, and undoing them if the server disagrees. Smooth movement of mobs and other players |
 | `selftest` | Tests that need a running game. A separate mod that is never released |
 | `docs` | [How it works and why](docs/DESIGN.md), and [compatibility tests](docs/COMPATIBILITY.md) |
 | `branding` | Logo, icons, banners and their source files |
@@ -82,14 +82,17 @@ Every part can be switched off by itself, which helps to find out where a bug co
 | Setting | Default | What it does |
 |---|---|---|
 | `playerLane` | true | Handles actions during a slow tick instead of after it |
-| `realTimePlayers` | true | Keeps eating, bows, cooldowns and effects at normal speed |
+| `realTimePlayers` | true | Keeps eating, bows, cooldowns and effects at normal speed, and does not put players back who moved during a freeze |
 | `realTimeMining` | true | Times mining by the clock |
 | `fastItemClaims` | true | Decides who gets a dropped item as soon as the request arrives |
 | `cheapMovement` | true | Makes movement packets cheaper for the server |
+| `sendMobPaths` | true | Tells clients where mobs plan to walk and whom they are after, for `smoothMotion` |
 | `devTools` | false | Adds the lag and ping commands. Keep it off on real servers |
 | `predictPickups` | true | Shows items as picked up before the server confirms it |
+| `smoothMotion` | true | Keeps mobs and other players moving evenly while the server is slow or freezes. Off: they move as in vanilla |
 
-The last one is in `config/networked_client-client.toml`, the others are in `config/networked_server-common.toml`.
+The last two are in `config/networked_client-client.toml`. They can also be changed while playing, under *Mods* > *Networked!
+(client)* > *Config*, and take effect at once. The others are in `config/networked_server-common.toml`.
 
 ## Contributing
 

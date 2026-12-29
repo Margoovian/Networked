@@ -29,6 +29,10 @@ public final class ServerConfig {
                     "slow servers with many players and entities faster.")
             .define("cheapMovement", true);
 
+    public static final ModConfigSpec.BooleanValue SEND_MOB_PATHS = BUILDER
+            .comment("Tell clients where mobs plan to walk and whom they are after, so that they can show it while the server is frozen.")
+            .define("sendMobPaths", true);
+
     public static final ModConfigSpec.BooleanValue DEV_TOOLS = BUILDER
             .comment("Add the commands /networked ticklag and /networked ping, which fake server lag and ping. Keep this off on real servers.")
             .worldRestart()

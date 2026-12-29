@@ -3,6 +3,7 @@ package dev.networked.common;
 import dev.networked.common.protocol.ClaimItemPayload;
 import dev.networked.common.protocol.ClaimResultPayload;
 import dev.networked.common.protocol.ClaimStatus;
+import dev.networked.common.protocol.ServerTickPayload;
 import dev.networked.common.protocol.VerdictPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.IEventBus;
@@ -51,6 +52,7 @@ public final class NetworkedCommon {
 
         registrar.playToClient(VerdictPayload.TYPE, VerdictPayload.CODEC, NetworkedCommon::handleVerdict);
         registrar.playToClient(ClaimResultPayload.TYPE, ClaimResultPayload.CODEC, NetworkedCommon::handleClaimResult);
+        registrar.playToClient(ServerTickPayload.TYPE, ServerTickPayload.CODEC, NetworkedCommon::handleServerTick);
     }
 
     private static void handleClaimItem(ClaimItemPayload payload, IPayloadContext context) {
@@ -77,6 +79,14 @@ public final class NetworkedCommon {
 
         if (hooks != null) {
             hooks.onClaimResult(payload);
+        }
+    }
+
+    private static void handleServerTick(ServerTickPayload payload, IPayloadContext context) {
+        ClientHooks hooks = clientHooks;
+
+        if (hooks != null) {
+            hooks.onServerTick(payload);
         }
     }
 }
