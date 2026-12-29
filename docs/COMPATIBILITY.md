@@ -29,9 +29,25 @@ player lets go of the key, turns or starts the next block before the server is d
 
 Sable, Create Aeronautics and Waves are not out for Minecraft 26.1.2, so the code that supports them on 1.21.1 is not in this version.
 
-No whole modpack was tested on 26.1.2. On 1.21.1 one with 361 mods was, and **Distant Horizons** mattered more than anything else
-there: with the pack's settings it made far terrain with 8 threads as soon as somebody joined. If a server with few cores
-is slow, lower `numberOfThreads` and `threadRunTimeRatio` in its `config/DistantHorizons.toml`.
+## Whole modpacks
+
+All the Mods 11 1.0.0, tested on 2026-12-30: its server pack with 310 mods, NeoForge 26.1.2.130 and simulated players, without a
+real client. All 77 game tests passed together in 7 of 12 runs, including those with FTB Ultimine. One of the other runs found a
+real mistake, which is fixed; the list below is about the rest. 12 bots walked, travelled, mined and built for five minutes
+without an error from Networked, a lost block or a player put back once the world around them was made.
+
+- `mobsCanBeHitAgainAfterHalfASecond` sometimes fails there. Apothic Attributes gives every creature a 5% chance of a critical
+  hit, which does 1.5 damage instead of the 1 that the test expects.
+- `pickupDelayIsMeasuredInRealTime` can fail in the first run after a start. The first login stops this server for about
+  4 seconds, so the delay of half a second really is over when the test looks. Run the tests again.
+- `errorsInOtherModsDoNotStopTheServer` failed in two runs in a row and never again: it found 7 coal although no block was
+  broken. That was probably left on the ground there by an earlier session, but this is not proven.
+- With bots that travel into new land, some ticks take seconds. The server was then seen waiting for a chunk to find out
+  which mobs may spawn there. That is vanilla's own code, and Networked does not change it.
+
+On 1.21.1, another pack had **Distant Horizons**, which mattered more than anything else there: with the pack's settings it made
+far terrain with 8 threads as soon as somebody joined. If a server with few cores is slow, lower `numberOfThreads` and
+`threadRunTimeRatio` in its `config/DistantHorizons.toml`.
 
 ## Testing other mods
 
