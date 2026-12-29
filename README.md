@@ -85,7 +85,7 @@ cd Networked
 
 On Windows, use `.\gradlew` in PowerShell. To work in an IDE, open the folder as a Gradle project.
 
-The jars end up in `server/build/libs` and `client/build/libs`, named like `networked-server-26.1.2-0.4.0.jar`. Each already
+The jars end up in `server/build/libs` and `client/build/libs`, named like `networked-server-26.1.2-0.4.1.jar`. Each already
 contains the `common` module.
 
 ## Releasing
