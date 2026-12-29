@@ -3,11 +3,15 @@ package dev.networked.server.lane;
 import dev.networked.server.ServerConfig;
 import java.util.Optional;
 import net.minecraft.core.SectionPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Lets a teleported player wait for the chunks around them, instead of the whole server.
@@ -22,6 +26,12 @@ public final class Arrival {
     /** When the player began to wait, or 0. */
     private long waitingSince;
 
+    /** Where the player is in an end portal whose other side is not ready, or null. */
+    @Nullable
+    private Vec3 placeInEndPortal;
+
+    private long inEndPortalSince;
+
     /** Whether this player may stand in a chunk that is not ready. */
     public static boolean canWait(ServerPlayer player) {
         return ServerConfig.HOLD_AT_MISSING_CHUNKS.get() && !(player instanceof FakePlayer);
@@ -29,6 +39,10 @@ public final class Arrival {
 
     /** Whether the player can tick without waiting for a chunk. If not, the missing chunks are asked for. */
     public boolean isOver(ServerPlayer player) {
+        if (this.isInEndPortal(player)) {
+            return false;
+        }
+
         if (!canWait(player) || Destination.prepare(player)) {
             this.waitingSince = 0;
             return true;
@@ -42,6 +56,44 @@ public final class Arrival {
         }
 
         return now - this.waitingSince > LONGEST_WAIT_NANOS;
+    }
+
+    /**
+     * Whether a player in an end portal can go into the End. If not, they stay where they are and do not tick. Vanilla would go
+     * at once, and there is often lava right under the portal.
+     */
+    public boolean canEnterEnd(ServerPlayer player, ServerLevel end) {
+        if (!this.isInEndPortal(player)) {
+            this.placeInEndPortal = player.position();
+            this.inEndPortalSince = System.nanoTime();
+        }
+
+        boolean hasWaitedTooLong = System.nanoTime() - this.inEndPortalSince > LONGEST_WAIT_NANOS;
+
+        if (!PortalExit.prepareEndPortal(player, end) && !hasWaitedTooLong) {
+            return false;
+        }
+
+        this.placeInEndPortal = null;
+        return true;
+    }
+
+    /** Vanilla only does it when the player moves, which they do not while they wait in the portal. */
+    public void enterEndIfReady(ServerPlayer player) {
+        ServerLevel end = player.server.getLevel(Level.END);
+
+        if (end != null && this.isInEndPortal(player) && this.canEnterEnd(player, end)) {
+            player.changeDimension(end);
+        }
+    }
+
+    /** False once something else has moved the player, who then does not go into the End any more. */
+    boolean isInEndPortal(ServerPlayer player) {
+        if (this.placeInEndPortal != null && !this.placeInEndPortal.equals(player.position())) {
+            this.placeInEndPortal = null;
+        }
+
+        return this.placeInEndPortal != null;
     }
 
     /** Vanilla only does this when it handles the player's next movement, which is held until the nearest chunks are there. */

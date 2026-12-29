@@ -26,14 +26,15 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      # The jars get their version from the tag, so they always match the release.
+      # The jars get their version from the tag, so they always match the release. Its end only says which Minecraft it is for.
       # NeoForge does not load a mod whose version does not start with a number.
       - name: Read the version from the tag
         run: |
           version="${TAG#v}"
+          version="${version%-1.20.1-neoforge}"
 
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::The tag '$TAG' is not a version. Use a tag like v0.4.0 or v0.4.0-beta.1."
+            echo "::error::The tag '$TAG' is not a version. Use a tag like v0.4.1-1.20.1-neoforge."
             exit 1
           fi
 

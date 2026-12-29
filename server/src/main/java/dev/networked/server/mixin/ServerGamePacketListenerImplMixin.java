@@ -84,6 +84,7 @@ abstract class ServerGamePacketListenerImplMixin implements PlayerTicks.Owner {
 
     @WrapWithCondition(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;doTick()V"))
     private boolean networked$canTick(ServerPlayer player) {
+        this.networked$arrival.enterEndIfReady(player);
         return this.networked$arrival.isOver(player);
     }
 
