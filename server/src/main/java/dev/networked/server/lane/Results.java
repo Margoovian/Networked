@@ -40,6 +40,23 @@ public final class Results {
     }
 
     static void sendAfter(ServerGamePacketListenerImpl actor, Runnable work) {
+        try {
+            run(work);
+
+            if (depth == 0 && isPlaying(actor.player)) {
+                long start = System.nanoTime();
+                send(actor);
+                Cost.results += System.nanoTime() - start;
+            }
+        } finally {
+            if (depth == 0) {
+                // Vanilla sends the rest. Also after an error, or the chunks would keep their whole world in memory.
+                CHANGED_CHUNKS.clear();
+            }
+        }
+    }
+
+    private static void run(Runnable work) {
         depth++;
 
         try {
@@ -47,19 +64,6 @@ public final class Results {
         } finally {
             depth--;
         }
-
-        if (depth != 0) {
-            return;
-        }
-
-        if (isPlaying(actor.player)) {
-            long start = System.nanoTime();
-            send(actor);
-            Cost.results += System.nanoTime() - start;
-        }
-
-        // Vanilla sends the rest.
-        CHANGED_CHUNKS.clear();
     }
 
     static boolean isPlaying(ServerPlayer player) {

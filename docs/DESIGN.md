@@ -41,6 +41,8 @@ Two causes make every action slow on a slow server. Each has one fix, which does
   for the end of the tick, and so does everything their sender does after them.
 - `Results` then sends what changed at once: blocks, the block acknowledgement (in that order), the open menu, and
   entities within 8 blocks. Vanilla sends these with the next tick.
+- One safe point spends at most 10 ms on packets, so that a client that floods the server cannot keep a tick from ending.
+  Each player gets 100 instant results a second after a first 200. What goes beyond is sent with the next tick.
 - There are no safe points while a level handles its block ticks, because pistons behave differently then.
 
 ### Player ticks: a player's time is counted in ticks
@@ -50,6 +52,9 @@ Two causes make every action slow on a slow server. Each has one fix, which does
 - `TickDebt` keeps count. A freeze is caught up for at most four ticks.
 - `TickBudget` gives extra ticks at most 15% of the time. Players who did something in the last 5 s come first. A pause of
   the whole program during a tick hardly counts, or one of them would stop everybody's timers for seconds.
+- When time runs out, another player comes first at each safe point, so that all get their share.
+- Time that a singleplayer game spends paused is not owed.
+- If an extra tick fails, that player is disconnected, as vanilla does. Otherwise one player could stop the server.
 - Mobs can be hurt again after half a second of real time (`LivingEntityMixin`). Otherwise most hits would do nothing.
 - The world itself stays slow: mobs, furnaces, crops and redstone. Players are therefore faster than mobs under lag.
 

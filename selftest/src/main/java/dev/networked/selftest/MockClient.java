@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import dev.networked.common.protocol.ClaimItemPayload;
 import dev.networked.common.protocol.ClaimResultPayload;
 import dev.networked.common.protocol.ClaimStatus;
+import dev.networked.server.lane.PlayerLane;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
@@ -26,6 +27,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.network.protocol.common.ClientboundDisconnectPacket;
 import net.minecraft.network.protocol.common.ClientboundKeepAlivePacket;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.ServerboundKeepAlivePacket;
@@ -59,6 +61,9 @@ import net.neoforged.neoforge.network.registration.NetworkRegistry;
 final class MockClient {
     private static final long ANSWER_TIMEOUT_NANOS = 1_000_000_000L;
 
+    /** More than the packets that any test sends before it calls {@link #handleDuringThisTick}. */
+    private static final int SAFE_POINTS = 5;
+
     private static final int INVENTORY_MENU = 0;
     private static final int HOTBAR_SIZE = 9;
     private static final int HOTBAR_START_IN_MENU = 36;
@@ -74,6 +79,9 @@ final class MockClient {
 
     /** Bots run for a long time and nobody reads what they were sent. */
     private volatile boolean remember = true;
+
+    /** Set when the server says goodbye. Like a real connection, this one stays open until that has been sent. */
+    private volatile ChannelPromise goodbye;
 
     /** Where the server put a bot that it did not believe, until the bot has noticed. */
     volatile Vec3 sentBackTo;
@@ -139,6 +147,15 @@ final class MockClient {
         }
     }
 
+    boolean wasKicked() {
+        return this.goodbye != null;
+    }
+
+    /** The server's goodbye has been sent, so the connection closes. */
+    void finishKick() {
+        this.goodbye.trySuccess();
+    }
+
     void leave() {
         if (this.connection.isConnected()) {
             this.connection.disconnect(Component.literal("Test over"));
@@ -165,6 +182,18 @@ final class MockClient {
             this.networkThread.submit(() -> {}).get(ANSWER_TIMEOUT_NANOS, TimeUnit.NANOSECONDS);
         } catch (Exception exception) {
             throw new GameTestAssertException("The network thread is stuck: " + exception);
+        }
+    }
+
+    /**
+     * Handles everything sent so far. One safe point stops after some milliseconds, so a slow packet leaves the rest to the
+     * next one. Needs {@link PlayerLane#useEverySafePoint}.
+     */
+    void handleDuringThisTick() {
+        this.awaitNetwork();
+
+        for (int i = 0; i < SAFE_POINTS; i++) {
+            PlayerLane.safePoint(this.player.serverLevel());
         }
     }
 
@@ -297,6 +326,11 @@ final class MockClient {
     private final class Recorder extends ChannelOutboundHandlerAdapter {
         @Override
         public void write(ChannelHandlerContext context, Object message, ChannelPromise promise) {
+            if (message instanceof ClientboundDisconnectPacket) {
+                MockClient.this.goodbye = promise;
+                return;
+            }
+
             this.handle(message);
             promise.trySuccess();
         }

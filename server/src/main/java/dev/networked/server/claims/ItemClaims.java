@@ -3,6 +3,7 @@ package dev.networked.server.claims;
 import dev.networked.common.protocol.ClaimItemPayload;
 import dev.networked.common.protocol.ClaimResultPayload;
 import dev.networked.common.protocol.ClaimStatus;
+import dev.networked.server.RateLimiter;
 import dev.networked.server.ServerConfig;
 import dev.networked.server.compat.Ships;
 import io.netty.util.Attribute;
@@ -37,7 +38,12 @@ public final class ItemClaims {
     /** In blocks. Items slide and players move between what the client saw and what the server sees. */
     private static final double TOLERANCE = 0.5;
 
-    private static final AttributeKey<ClaimLimiter> LIMITER = AttributeKey.valueOf("networked:claim_limiter");
+    /** Enough to walk into the contents of several broken chests. */
+    private static final int CLAIMS_AT_ONCE = 256;
+
+    private static final int CLAIMS_PER_SECOND = 100;
+
+    private static final AttributeKey<RateLimiter> LIMITER = AttributeKey.valueOf("networked:claim_limiter");
 
     private static final ClaimTable TABLE = new ClaimTable();
 
@@ -115,16 +121,16 @@ public final class ItemClaims {
         return item == handingOver && isPickable(item);
     }
 
-    private static ClaimLimiter limiter(ServerPlayer player, long nowNanos) {
-        Attribute<ClaimLimiter> attribute = player.connection.getConnection().channel().attr(LIMITER);
-        ClaimLimiter limiter = attribute.get();
+    private static RateLimiter limiter(ServerPlayer player, long nowNanos) {
+        Attribute<RateLimiter> attribute = player.connection.getConnection().channel().attr(LIMITER);
+        RateLimiter limiter = attribute.get();
 
         if (limiter != null) {
             return limiter;
         }
 
-        ClaimLimiter created = new ClaimLimiter(nowNanos);
-        ClaimLimiter existing = attribute.setIfAbsent(created);
+        RateLimiter created = new RateLimiter(CLAIMS_AT_ONCE, CLAIMS_PER_SECOND, nowNanos);
+        RateLimiter existing = attribute.setIfAbsent(created);
 
         return existing == null ? created : existing;
     }

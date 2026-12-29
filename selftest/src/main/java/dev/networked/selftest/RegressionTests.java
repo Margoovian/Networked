@@ -108,6 +108,34 @@ public final class RegressionTests {
         helper.succeed();
     }
 
+    /** A tool that breaks on one block must not have mined the next one. */
+    @GameTest(template = "empty", batch = "regression")
+    public static void brokenToolDoesNotMineTheNextBlock(GameTestHelper helper) {
+        MockClient miner = joinMiner(helper);
+        helper.setBlock(FIRST, Blocks.STONE);
+        helper.setBlock(SECOND, Blocks.STONE);
+
+        // 23 ticks for stone instead of 150, and just enough left for one block.
+        ItemStack pickaxe = new ItemStack(Items.WOODEN_PICKAXE);
+        pickaxe.setDamageValue(pickaxe.getMaxDamage() - 1);
+        miner.player.getInventory().setItem(0, pickaxe);
+        long start = System.nanoTime() - LONG_AGO_NANOS;
+
+        act(helper, miner.player, Action.START_DESTROY_BLOCK, FIRST, start);
+        act(helper, miner.player, Action.STOP_DESTROY_BLOCK, FIRST, start + 400 * NANOS_PER_MILLI);
+        act(helper, miner.player, Action.START_DESTROY_BLOCK, SECOND, start + 400 * NANOS_PER_MILLI);
+        act(helper, miner.player, Action.STOP_DESTROY_BLOCK, SECOND, start + 800 * NANOS_PER_MILLI);
+        miner.player.gameMode.tick();
+
+        boolean firstBroken = helper.getBlockState(FIRST).isAir();
+        boolean secondBroken = helper.getBlockState(SECOND).isAir();
+        miner.leave();
+
+        helper.assertTrue(firstBroken && pickaxe.isEmpty(), "The pickaxe should have broken on the first block");
+        helper.assertTrue(!secondBroken, "The second block broke at the speed of a pickaxe that no longer exists");
+        helper.succeed();
+    }
+
     /** Blocks with no hardness must count towards the queue's limit too. */
     @GameTest(template = "empty", batch = "regression")
     public static void digQueueCannotBeFlooded(GameTestHelper helper) {

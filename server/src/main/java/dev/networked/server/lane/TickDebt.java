@@ -14,6 +14,7 @@ public final class TickDebt {
     private double owed;
     private long countedUntil;
     private boolean started;
+    private boolean stopped;
     private volatile long lastAction = System.nanoTime();
 
     /** Any thread. The player did something other than moving. */
@@ -43,7 +44,17 @@ public final class TickDebt {
             this.count(now, nanosPerTick);
         }
 
-        return this.owed >= DUE_TICKS;
+        return this.owed >= DUE_TICKS && !this.stopped;
+    }
+
+    /** No tick is ever due again. For players who are being disconnected, which takes a moment. */
+    public void stop() {
+        this.stopped = true;
+    }
+
+    /** The game was paused until now, so nothing is owed for that time. */
+    public void skipTo(long now) {
+        this.countedUntil = now;
     }
 
     public void paid() {

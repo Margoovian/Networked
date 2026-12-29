@@ -1,5 +1,6 @@
 package dev.networked.server.lane;
 
+import dev.networked.server.RateLimiter;
 import dev.networked.server.ServerConfig;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -28,6 +29,20 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 public final class PlayerLane {
     /** How often the lane looks for work. Safe points can come many thousand times per tick. */
     private static final long INTERVAL_NANOS = 2_000_000L;
+
+    /**
+     * The world goes on after this long, and the rest waits for the next safe point. Otherwise a client that sends packets
+     * faster than the server handles them would keep the tick from ever ending.
+     */
+    private static final long MOST_NANOS_AT_ONCE = 10_000_000L;
+
+    /**
+     * How often one player's actions send their results at once. Far more than anyone needs, but sending costs much more
+     * than most packets. The results of any further actions are sent with the next tick, as in vanilla.
+     */
+    public static final int RESULTS_AT_ONCE = 200;
+
+    public static final int RESULTS_PER_SECOND = 100;
 
     private record Origin(ServerGamePacketListenerImpl sender, Packet<?> packet) {}
 
@@ -123,8 +138,9 @@ public final class PlayerLane {
     private static void runWaiting(MinecraftServer server) {
         Set<ServerGamePacketListenerImpl> heldSenders = new HashSet<>();
         Iterator<LaneTask> tasks = WAITING.iterator();
+        long start = System.nanoTime();
 
-        while (tasks.hasNext()) {
+        while (tasks.hasNext() && System.nanoTime() - start < MOST_NANOS_AT_ONCE) {
             LaneTask task = tasks.next();
 
             if (task.isDone()) {
@@ -145,11 +161,16 @@ public final class PlayerLane {
 
     static void perform(LaneTask task, Runnable work) {
         // Also when vanilla's queue gets here first, so that results never wait for the next tick.
-        if (task.kind == PacketKind.QUIET) {
+        if (task.kind == PacketKind.QUIET || !maySendResults(task.sender)) {
             handle(work);
         } else {
             Results.sendAfter(task.sender, () -> handle(work));
         }
+    }
+
+    private static boolean maySendResults(ServerGamePacketListenerImpl sender) {
+        RateLimiter limiter = ((PlayerTicks.Owner) sender).networked$resultsLimiter();
+        return limiter.tryAcquire(System.nanoTime());
     }
 
     private static void handle(Runnable work) {

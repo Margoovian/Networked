@@ -2,7 +2,7 @@ package dev.networked.client.claims;
 
 import java.util.Arrays;
 
-/** An inventory of letters. At most {@link #LIMIT} per slot, and capital letters do not stack. */
+/** An inventory of letters. At most {@link #LIMIT} per slot, capital letters do not stack, and digits fit nowhere. */
 final class TestSlots implements Overlay.Slots<Character> {
     static final int SIZE = 41;
     static final int LIMIT = 8;
@@ -81,6 +81,10 @@ final class TestSlots implements Overlay.Slots<Character> {
 
     @Override
     public int limit(Character item) {
+        if (Character.isDigit(item)) {
+            return 0;
+        }
+
         return this.stackable(item) ? LIMIT : 1;
     }
 
