@@ -1,0 +1,41 @@
+# Builds the mod and runs its tests on every pull request. The ruleset of main requires this to pass.
+name: Test
+
+on:
+  pull_request:
+  # Fills the Gradle cache that pull requests start from.
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # The ruleset of main finds the check by this name.
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Build and run the unit tests
+        run: ./gradlew build
+
+      - name: Run the game tests on a real server
+        run: ./gradlew :selftest:runGameTestServer
