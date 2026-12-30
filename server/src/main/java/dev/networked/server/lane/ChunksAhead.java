@@ -36,7 +36,7 @@ public final class ChunksAhead {
     /** In blocks per second. Faster than sprinting and jumping. Vanilla is quick enough for anyone slower. */
     private static final double SLOWEST = 10;
 
-    /** How far ahead to look at most, unless the view distance of the player ends before. */
+    /** How far ahead to look at most, until the player has time for more. */
     private static final double MOST_SECONDS_AHEAD = 3;
 
     /**
@@ -45,10 +45,7 @@ public final class ChunksAhead {
      */
     private static final double WAY_PER_SECOND_STRAIGHT = 0.25;
 
-    /** The same, while there is time for it. */
-    private static final double SAFE_WAY_PER_SECOND_STRAIGHT = 0.5;
-
-    /** What is beside the way has to wait until the way is there for this long. */
+    /** What is further ahead or beside the way has to wait until the way is there for this long. */
     private static final double SAFE_SECONDS = 2;
 
     /** One block to the side counts like this many ahead, which makes the arrow pointed. */
@@ -148,26 +145,24 @@ public final class ChunksAhead {
     /** Asks for the nearest missing chunks, and keeps those in front of them. */
     private void request(ServerPlayer player, Course course, Vec3 speed) {
         ServerChunkCache chunks = player.level().getChunkSource();
-        double secondsStraight = course.secondsStraight();
+        double secondsAhead = Math.min(course.secondsStraight() * WAY_PER_SECOND_STRAIGHT, MOST_SECONDS_AHEAD);
 
         // From where the server has the player, because everything up to the client's place is needed first.
         Vec3 toClient = new Vec3(course.latest().x() - player.getX(), 0, course.latest().z() - player.getZ());
-        Vec3 way = toClient.add(speed.scale(Math.min(secondsStraight * WAY_PER_SECOND_STRAIGHT, MOST_SECONDS_AHEAD)));
-        Vec3 safeWay = toClient.add(speed.scale(Math.min(secondsStraight * SAFE_WAY_PER_SECOND_STRAIGHT, MOST_SECONDS_AHEAD)));
+        Vec3 way = toClient.add(speed.scale(secondsAhead));
         double safeLength = speed.length() * SAFE_SECONDS;
 
         View.Area seen = this.view.from(course.latest().x(), course.latest().z());
-        List<Candidate> candidates = candidates(player, safeWay.normalize(), Math.max(safeWay.length(), safeLength), seen);
+        List<Candidate> candidates = candidates(player, way.normalize(), seen);
 
         boolean isSafe = candidates.stream().noneMatch(candidate -> candidate.isOnWay && candidate.distance < safeLength && candidate.isMissing(chunks));
-        double wayLength = (isSafe ? safeWay : way).length();
 
         int missingOnWay = 0;
         int missingAside = 0;
 
         for (Candidate candidate : candidates) {
             boolean isWanted = candidate.isOnWay
-                    ? missingOnWay < MOST_MISSING_ON_WAY && candidate.distance <= wayLength
+                    ? missingOnWay < MOST_MISSING_ON_WAY && (isSafe || candidate.distance <= way.length())
                     : missingAside < MOST_MISSING_ASIDE && isSafe;
 
             if (!isWanted) {
@@ -189,7 +184,7 @@ public final class ChunksAhead {
     }
 
     /** The chunks on the way and those that the player sees, nearest first. */
-    private static List<Candidate> candidates(ServerPlayer player, Vec3 direction, double wayLength, View.Area seen) {
+    private static List<Candidate> candidates(ServerPlayer player, Vec3 direction, View.Area seen) {
         List<Candidate> candidates = new ArrayList<>();
 
         player.getChunkTrackingView().forEach(position -> {
@@ -202,7 +197,7 @@ public final class ChunksAhead {
             boolean isOnWay = aside <= BESIDE_WAY;
             double distance = Math.max(along, 0) + (isOnWay ? 0 : (aside - BESIDE_WAY) * SIDEWAYS);
 
-            if (isInFront && (isOnWay ? distance <= wayLength : seen.contains(position))) {
+            if (isInFront && (isOnWay || seen.contains(position))) {
                 candidates.add(new Candidate(position, distance, isOnWay));
             }
         });

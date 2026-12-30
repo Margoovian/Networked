@@ -107,16 +107,18 @@ ahead. This makes the arrow pointed. The more time there is, the more it widens,
   loader takes later. Without this, the sides slowed down the way, and fast players flew over missing land.
 - A reversed arrow, which is as wide as the screen from the start, was tried too. It needs so many chunks at once that few of
   them get done in time.
-- The way reaches a quarter of a second further for every second flown straight on, or half a second while there is time, up to
-  3 s. It starts over at a turn of more than 15 degrees. Always looking 3 s ahead made sharp turns worse than vanilla, because
-  the land was made for a way that the player no longer took. That is also why the tickets only last for 5 ticks.
+- The way reaches a quarter of a second further for every second flown straight on, up to 3 s, and starts over at a turn of more
+  than 15 degrees. Always looking 3 s ahead made sharp turns worse than vanilla, because the land was made for a way that the
+  player no longer took. That is also why the tickets only last for 5 ticks.
+- While the next 2 s are there, the way reaches as far as the player sees. With a limit, the sides got ahead of it and left a
+  notch where the player was going.
 - `View` works out what is on the screen from where the player looks and from the field of view, which the client jar sends
   when it changes by 5 degrees. This includes zooming and flying. For players without it, vanilla's default is used.
 - It uses what the client sent last, not where the server has the player, who may be held at a missing chunk.
 - Slower players than 10 blocks per second get nothing, because vanilla is quick enough for them.
 
 Measured on 2026-12-30 with a simulated player over new land, at the same time with and without it, on a PC that was also busy
-with other things:
+with other things. This was before the notch was fixed, which made no clear difference in sharp turns:
 
 - Plain, 80 blocks per second on 4 threads with a sharp turn every 4 s, three flights of 14 s: 1.1 s, 3.0 s and 7.1 s over
   missing land instead of 7.5 s, 6.7 s and 9.5 s. Straight on at 50 blocks per second: 2.1 s instead of 9.4 s.
