@@ -50,6 +50,10 @@ final class Destination {
 
         ServerPlayer player = sender.player;
 
+        if (((PlayerTicks.Owner) sender).networked$arrival().isInEndPortal(player)) {
+            return false;
+        }
+
         return switch (packet) {
             case ServerboundMovePlayerPacket move -> prepare(player, move.getX(player.getX()), move.getZ(player.getZ()));
             case ServerboundMoveVehiclePacket move -> prepare(player.getRootVehicle(), move.getX(), move.getZ());

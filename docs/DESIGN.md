@@ -53,7 +53,7 @@ Two causes make every action slow on a slow server. Each has one fix, which does
 - `TickDebt` keeps count. A freeze is caught up for at most four ticks.
 - `TickBudget` gives extra ticks at most 15% of the time. Players who did something in the last 5 s come first. A pause of
   the whole program during a tick hardly counts, or one of them would stop everybody's timers for seconds.
-- When time runs out, another player comes first at each safe point, so that all get their share.
+- When time runs out, the next safe point goes on with the player after the last one served, so that all get their share.
 - Time that a singleplayer game spends paused is not owed.
 - If an extra tick fails, that player is disconnected, as vanilla does. Otherwise one player could stop the server.
 - Mobs can be hurt again after half a second of real time (`LivingEntityMixin`). Otherwise most hits would do nothing.
@@ -100,6 +100,8 @@ when a portal needed a new exit.
   It also asks for the whole view at once, which vanilla only does when it handles the next movement.
 - `PortalExit` loads the other side while the player still stands in the portal, because vanilla has to look at blocks there
   before it knows where the player comes out. Other mods' portals work as before.
+- Nobody stands in an end portal: players fall through it, often into lava. So while the End is not ready, the player stays in
+  the portal, does not tick, and `HeldPackets` holds what they do.
 - The dragon fight asks whether its chunks are loaded, but vanilla waited for them. `EndDragonFightMixin` only looks.
 
 ### Mods that do world work in player ticks
