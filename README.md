@@ -60,7 +60,7 @@ Every part can be switched off by itself, which helps to find out where a bug co
 | `realTimeMining` | true | Times mining by the clock |
 | `fastItemClaims` | true | Decides who gets a dropped item as soon as the request arrives |
 | `cheapMovement` | true | Makes movement packets cheaper for the server |
-| `holdAtMissingChunks` | true | Lets only the player wait who moves, teleports or takes a portal into missing chunks. Movement also needs `playerLane` |
+| `holdAtMissingChunks` | true | Lets only the player wait who moves, teleports or takes a portal into missing chunks. Movement and teleports also need `playerLane` |
 | `sendMobPaths` | true | Tells clients where mobs plan to walk and whom they are after, for `smoothMotion` |
 | `devTools` | false | Adds the lag and ping commands. Keep it off on real servers |
 

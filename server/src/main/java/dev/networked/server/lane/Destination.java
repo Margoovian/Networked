@@ -4,6 +4,7 @@ import dev.networked.server.mixin.ServerGamePacketListenerImplAccessor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundMoveVehiclePacket;
 import net.minecraft.server.level.ServerChunkCache;
@@ -36,11 +37,12 @@ final class Destination {
 
     /** Whether the packet can be handled without waiting. If not, the missing chunks are asked for. */
     static boolean prepare(ServerGamePacketListenerImpl sender, Packet<?> packet) {
-        // Vanilla ignores movements in both cases.
         boolean isLeaving = !sender.isAcceptingMessages();
         boolean isBeingTeleported = ((ServerGamePacketListenerImplAccessor) sender).networked$getAwaitedPosition() != null;
+        boolean isConfirmation = packet instanceof ServerboundAcceptTeleportationPacket;
 
-        if (isLeaving || isBeingTeleported) {
+        // Vanilla ignores movements in both cases, but moves the player as soon as their client confirms the teleport.
+        if (isLeaving || (isBeingTeleported && !isConfirmation)) {
             return true;
         }
 
@@ -51,6 +53,7 @@ final class Destination {
         }
 
         return switch (packet) {
+            case ServerboundAcceptTeleportationPacket confirmation -> prepare(player, confirmation.x(), confirmation.z());
             case ServerboundMovePlayerPacket move -> prepare(player, move.getX(player.getX()), move.getZ(player.getZ()));
             case ServerboundMoveVehiclePacket move -> prepare(player.getRootVehicle(), move.movingTo().position().x, move.movingTo().position().z);
             default -> true;

@@ -31,7 +31,7 @@ public final class ServerConfig {
 
     public static final ModConfigSpec.BooleanValue HOLD_AT_MISSING_CHUNKS = BUILDER
             .comment("When a player moves, teleports or goes through a portal into chunks that are not ready, let only that player wait",
-                    "for them, and not the whole server. Movement also needs playerLane.")
+                    "for them, and not the whole server. Movement and teleports also need playerLane.")
             .define("holdAtMissingChunks", true);
 
     public static final ModConfigSpec.BooleanValue SEND_MOB_PATHS = BUILDER
