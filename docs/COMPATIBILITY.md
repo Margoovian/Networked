@@ -18,8 +18,7 @@ test with a real client.
 ## Lithostitched
 
 Tested on 2026-12-30 with Lithostitched 2.0.9. By itself, it stops the server after teleports into new land until that is made.
-Networked prevents this, but on Minecraft 26.4.1 the server still stops there for another reason: Minecraft moves the player when
-their game confirms the teleport, and waits for the chunk.
+Networked prevents this.
 
 ## Not on this version
 

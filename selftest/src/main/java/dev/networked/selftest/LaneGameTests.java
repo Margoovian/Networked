@@ -26,6 +26,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
@@ -47,6 +48,9 @@ public final class LaneGameTests {
     private static final int LONGEST_SAFE_POINT_MILLIS = 100;
 
     private static final int FLOOD_ACTIONS = 2 * PlayerLane.RESULTS_AT_ONCE;
+
+    /** In blocks. No other test is there, so nothing has loaded the land. */
+    private static final int FAR_AWAY = 10_000;
 
     private static final int FAILURE_CHANCES = 3;
 
@@ -110,6 +114,30 @@ public final class LaneGameTests {
                     helper.assertTrue(isLeverOn(helper), "The lever was forgotten");
                     client.leave();
                 })
+                .thenSucceed();
+    }
+
+    /** Vanilla moves the player when their client confirms the teleport, and would stop the server until the chunk is there. */
+    @GameTest(batch = "lane", timeoutTicks = GameTest.NO_TICK_LIMIT)
+    public static void teleportConfirmationWaitsForTheChunk(GameTestHelper helper) {
+        MockClient client = playerAtLever(helper);
+        Vec3 destination = client.player.position().add(FAR_AWAY, 0, 0);
+        Vec3 nextStep = destination.add(1, 0, 0);
+
+        helper.startSequence()
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    helper.assertTrue(!isLoaded(helper, destination), "The land must not be there yet");
+
+                    client.teleportAndSendConfirmation(destination);
+                    client.sendMove(nextStep);
+                    client.awaitNetwork();
+                    reachSafePoint(helper);
+
+                    helper.assertTrue(!isLoaded(helper, destination), "The server waited for the chunk");
+                })
+                .thenWaitUntil(() -> helper.assertTrue(client.player.position().equals(nextStep), "The player cannot move on"))
+                .thenExecute(client::leave)
                 .thenSucceed();
     }
 
@@ -402,6 +430,11 @@ public final class LaneGameTests {
 
     private static boolean isLeverOn(GameTestHelper helper) {
         return helper.getBlockState(LEVER).getValue(LeverBlock.POWERED);
+    }
+
+    private static boolean isLoaded(GameTestHelper helper, Vec3 position) {
+        ChunkPos chunk = ChunkPos.containing(BlockPos.containing(position));
+        return helper.getLevel().getChunkSource().getChunkNow(chunk.x(), chunk.z()) != null;
     }
 
     private static void reachSafePoint(GameTestHelper helper) {
