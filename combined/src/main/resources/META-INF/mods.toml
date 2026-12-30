@@ -1,0 +1,43 @@
+# Has no code of its own: the server and client mods are bundled inside.
+modLoader="lowcodefml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="networked"
+version="${mod_version}"
+displayName="Networked!"
+# Servers without the mod, and players without it, are fine.
+displayTest="IGNORE_ALL_VERSION"
+logoFile="networked_icon.png"
+description='''
+Makes a slow server feel normal to play on. Contains the server and the client mod.
+'''
+
+[[dependencies.networked]]
+modId="networked_server"
+mandatory=true
+versionRange="[${mod_version},)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.networked]]
+modId="networked_client"
+mandatory=true
+versionRange="[${mod_version},)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.networked]]
+modId="forge"
+mandatory=true
+versionRange="[${forge_version_min},)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.networked]]
+modId="minecraft"
+mandatory=true
+versionRange="${minecraft_version_range}"
+ordering="AFTER"
+side="BOTH"
