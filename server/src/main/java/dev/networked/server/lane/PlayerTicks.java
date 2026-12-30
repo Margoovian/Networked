@@ -36,6 +36,8 @@ public final class PlayerTicks {
         HeldPackets networked$heldPackets();
 
         Arrival networked$arrival();
+
+        ChunksAhead networked$chunksAhead();
     }
 
     private static final TickBudget BUDGET = new TickBudget(System.nanoTime());

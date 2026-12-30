@@ -1,0 +1,51 @@
+package dev.networked.client;
+
+import dev.networked.common.protocol.FieldOfViewPayload;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+import org.jetbrains.annotations.Nullable;
+
+/** Tells the server how much the player sees at once. Client main thread only. */
+final class FieldOfView {
+    /** In degrees. Sprinting and flying change the field of view all the time, and less than this makes no difference. */
+    private static final float WORTH_TELLING = 5;
+
+    @Nullable
+    private static ClientPacketListener toldTo;
+
+    private static float toldWidth;
+    private static float toldHeight;
+
+    private FieldOfView() {}
+
+    static void onClientTick(ClientTickEvent.Post event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        ClientPacketListener connection = minecraft.getConnection();
+
+        if (connection == null) {
+            toldTo = null;
+            return;
+        }
+
+        float height = minecraft.gameRenderer.mainCamera().getFov();
+        float width = width(height, (double) minecraft.getWindow().getWidth() / minecraft.getWindow().getHeight());
+
+        boolean isKnown = connection == toldTo && Math.abs(width - toldWidth) < WORTH_TELLING && Math.abs(height - toldHeight) < WORTH_TELLING;
+
+        // Before the first frame it is 0, and in a minimized window it is not a number.
+        if (isKnown || !(height > 0 && width > 0) || !connection.hasChannel(FieldOfViewPayload.TYPE)) {
+            return;
+        }
+
+        ClientPacketDistributor.sendToServer(new FieldOfViewPayload(width, height));
+        toldTo = connection;
+        toldWidth = width;
+        toldHeight = height;
+    }
+
+    private static float width(float height, double aspectRatio) {
+        return (float) Math.toDegrees(2 * Math.atan(Math.tan(Math.toRadians(height / 2)) * aspectRatio));
+    }
+}

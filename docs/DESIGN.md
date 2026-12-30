@@ -22,8 +22,8 @@ tick, so actions wait even on a server without lag, though only for up to 50 ms.
 | Module | Jar | Package | Contents |
 |---|---|---|---|
 | `common` | bundled in both | `dev.networked.common` | Payloads, `ServerHooks`, `ClientHooks` |
-| `server` | `networked-server` | `dev.networked.server` | Player lane, player ticks, clock, mining, claims, mob paths, lag simulator |
-| `client` | `networked-client` | `dev.networked.client` | Prediction display and undo, smooth motion |
+| `server` | `networked-server` | `dev.networked.server` | Player lane, player ticks, clock, mining, claims, mob paths, chunks ahead, lag simulator |
+| `client` | `networked-client` | `dev.networked.client` | Prediction display and undo, smooth motion, field of view |
 | `combined` | `networked` | none | Bundles the server and client jars, for sites that install one file per mod |
 | `selftest` | never released | `dev.networked.selftest` | Tests that need a running game |
 
@@ -89,11 +89,50 @@ over new land on 4 threads: 3 to 4 s out of 22 s, and up to 1.7 s at once. Now o
   what is around the last movement it handled, so without this, a player held right after a teleport would wait for nothing.
 - `HeldPackets` keeps the movement and everything the player does after it, in order. The lane tries again at every safe
   point and at the end of every tick. Keep-alives and what brings the chunks are never held.
-- The client stands still in a missing chunk by itself, so nobody is put back. What it did send counts for `MoveAllowance`.
+- Unlike in 1.21.1, the client does not stop at a missing chunk. It flies on over nothing, and the server follows as soon as
+  it can. What the client sent meanwhile counts for `MoveAllowance`.
 - After 10 s, vanilla handles the packet and waits, as without Networked.
 
 Not covered: mods or blocks that look into a missing chunk. Vaults and trial spawners do that when they stand at the edge of
 one.
+
+### Flying fast
+
+Vanilla loads a circle around the player, nearest chunks first, and only four at a time. Whoever flies fast reaches its edge
+before it is done. `ChunksAhead` asks for an arrow instead. Its middle is the way ahead, from the speed of the movement that the
+client sent. Beside that comes what the player has on the screen, where a chunk to the side has to wait like one twice as far
+ahead. This makes the arrow pointed. The more time there is, the more it widens, up to everything on the screen.
+
+- It only adds chunk tickets, with the levels that vanilla uses. It does not touch how chunks are loaded, so C2ME, which
+  replaces that, treats them like any others.
+- It changes the order, and does not make chunks any faster. What is behind the player or off the screen comes later.
+- The way goes first. What is beside it is only asked for while the next 2 s of the way are there, with a level that the
+  loader takes later. Without this, the sides slowed down the way, and fast players flew over missing land.
+- A reversed arrow, which is as wide as the screen from the start, was tried too. It needs so many chunks at once that few of
+  them get done in time.
+- The way reaches a quarter of a second further for every second flown straight on, up to 3 s, and starts over at a turn of more
+  than 15 degrees. Always looking 3 s ahead made sharp turns worse than vanilla, because the land was made for a way that the
+  player no longer took. That is also why the tickets only last for 5 ticks.
+- While the next 2 s are there, the way reaches as far as the player sees. With a limit, the sides got ahead of it and left a
+  notch where the player was going.
+- `View` works out what is on the screen from where the player looks and from the field of view, which the client jar sends
+  when it changes by 5 degrees. This includes zooming and flying. For players without it, vanilla's default is used.
+- It uses what the client sent last, not where the server has the player, who may be held at a missing chunk.
+- Slower players than 10 blocks per second get nothing, because vanilla is quick enough for them.
+
+Measured on 2026-12-30 with a simulated player over new land, with six servers at the same time, three with it and three
+without. Seconds over missing land in flights of 12 s, on average:
+
+| Threads per server | Flight | Off | On |
+|---|---|---|---|
+| 4 | 50 blocks per second, straight | 2.2 | 0.5 |
+| 4 | 80 blocks per second, straight | 8.8 | 3.0 |
+| 4 | 50 blocks per second, a sharp turn every 4 s | 0, 5 chunks ahead | 0, 14 chunks ahead |
+| 2 | 50 blocks per second, straight | 10.5 | 9.2 |
+| 2 | 80 blocks per second, straight | 11.2 | 10.1 |
+| 2 | 50 blocks per second, a sharp turn every 4 s | 11.2 | 11.4 |
+
+Where the server makes land too slowly, no order helps. The 26.1.2 branch has measurements with C2ME and All the Mods 11.
 
 ### Teleports and portals
 
