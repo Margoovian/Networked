@@ -10,5 +10,5 @@ plugins {
 
 rootProject.name = 'networked'
 
-// common is bundled inside the server and client jars. selftest is never released.
-include 'common', 'server', 'client', 'selftest'
+// common is bundled inside the server and client jars, and those two inside the combined jar. selftest is never released.
+include 'common', 'server', 'client', 'combined', 'selftest'
