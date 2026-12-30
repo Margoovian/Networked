@@ -3,6 +3,7 @@ package dev.networked.common;
 import dev.networked.common.protocol.ClaimItemPayload;
 import dev.networked.common.protocol.ClaimResultPayload;
 import dev.networked.common.protocol.ClaimStatus;
+import dev.networked.common.protocol.FieldOfViewPayload;
 import dev.networked.common.protocol.ServerTickPayload;
 import dev.networked.common.protocol.VerdictPayload;
 import net.minecraft.server.level.ServerPlayer;
@@ -45,10 +46,11 @@ public final class NetworkedCommon {
         // Optional: players and servers without the mod can still connect.
         PayloadRegistrar registrar = event.registrar(PROTOCOL_VERSION).optional();
 
-        // Claims are answered straight from the network thread, without waiting for a tick.
+        // Claims are answered straight from the network thread, without waiting for a tick. What players see is noted there, too.
         registrar
                 .executesOn(HandlerThread.NETWORK)
-                .playToServer(ClaimItemPayload.TYPE, ClaimItemPayload.CODEC, NetworkedCommon::handleClaimItem);
+                .playToServer(ClaimItemPayload.TYPE, ClaimItemPayload.CODEC, NetworkedCommon::handleClaimItem)
+                .playToServer(FieldOfViewPayload.TYPE, FieldOfViewPayload.CODEC, NetworkedCommon::handleFieldOfView);
 
         registrar.playToClient(VerdictPayload.TYPE, VerdictPayload.CODEC, NetworkedCommon::handleVerdict);
         registrar.playToClient(ClaimResultPayload.TYPE, ClaimResultPayload.CODEC, NetworkedCommon::handleClaimResult);
@@ -63,6 +65,14 @@ public final class NetworkedCommon {
             context.reply(new ClaimResultPayload(payload.claimId(), payload.entityId(), ClaimStatus.DISABLED, 0));
         } else if (context.player() instanceof ServerPlayer player) {
             hooks.onClaimItem(player, payload);
+        }
+    }
+
+    private static void handleFieldOfView(FieldOfViewPayload payload, IPayloadContext context) {
+        ServerHooks hooks = serverHooks;
+
+        if (hooks != null && context.player() instanceof ServerPlayer player) {
+            hooks.onFieldOfView(player, payload);
         }
     }
 

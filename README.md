@@ -61,6 +61,7 @@ Every part can be switched off by itself, which helps to find out where a bug co
 | `fastItemClaims` | true | Decides who gets a dropped item as soon as the request arrives |
 | `cheapMovement` | true | Makes movement packets cheaper for the server |
 | `holdAtMissingChunks` | true | Lets only the player wait who moves, teleports or takes a portal into missing chunks. Movement also needs `playerLane` |
+| `loadChunksAhead` | true | Loads the chunks that fast players fly towards and see before the others |
 | `sendMobPaths` | true | Tells clients where mobs plan to walk and whom they are after, for `smoothMotion` |
 | `devTools` | false | Adds the lag and ping commands. Keep it off on real servers |
 
