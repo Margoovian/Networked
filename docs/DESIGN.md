@@ -104,11 +104,16 @@ when a portal needed a new exit.
   the chunk there, vanilla does not, and `EntityMixin` skips that wait for players.
 - `Arrival` skips the player's ticks until the chunks around them are ready, for at most 10 s. `HeldPackets` holds what they do.
   It also asks for the whole view at once, which vanilla only does when it handles the next movement.
+- Since 26.4.1, vanilla also moves the player when their client confirms the teleport. `HeldPackets` holds the confirmation like
+  a movement, or the server would wait for the chunk then.
 - `PortalExit` loads the other side while the player still stands in the portal, because vanilla has to look at blocks there
   before it knows where the player comes out. Other mods' portals work as before.
 - Nobody stands in an end portal: players fall through it, often into lava. So while the End is not ready, the player stays in
   the portal, does not tick, and `HeldPackets` holds what they do.
 - The dragon fight asks whether its chunks are loaded, but vanilla waited for them. `EnderDragonFightMixin` only looks.
+- Vanilla's `isLoaded` says yes as soon as somebody has asked for a chunk. Lithostitched relies on it when it looks up which
+  structure each player is in, so the server waited after a teleport. `LithostitchedStructuresMixin` looks whether the chunk is
+  really there. Lithostitched looks again a few ticks later.
 
 ### Mods that shorten timers
 

@@ -11,6 +11,9 @@ import java.lang.annotation.Target;
 @interface GameTest {
     int DEFAULT_TIMEOUT_TICKS = 100;
 
+    /** For what takes real time. The test server does not wait between ticks, so there can be thousands of them in a second. */
+    int NO_TICK_LIMIT = 10_000_000;
+
     /** Tests of one batch run at the same time, and batches one after the other. */
     String batch();
 
