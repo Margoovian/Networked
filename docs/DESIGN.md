@@ -83,7 +83,8 @@ over new land on 4 threads: 3 to 4 s out of 22 s, and up to 1.7 s at once. Now o
   what is around the last movement it handled, so without this, a player held right after a teleport would wait for nothing.
 - `HeldPackets` keeps the movement and everything the player does after it, in order. The lane tries again at every safe
   point and at the end of every tick. Keep-alives and what brings the chunks are never held.
-- The client stands still in a missing chunk by itself, so nobody is put back. What it did send counts for `MoveAllowance`.
+- The client does not stop at a missing chunk. It flies on over nothing, and the server follows as soon as it can. What the
+  client sent meanwhile counts for `MoveAllowance`.
 - After 10 s, vanilla handles the packet and waits, as without Networked.
 
 Not covered: passengers walking on Sable's ships, and mods or blocks that look into a missing chunk. Vaults and trial spawners
