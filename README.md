@@ -37,10 +37,16 @@ Items are picked up at once, mining is smoother, and mobs and other players keep
 
 ## Installing
 
-| Where | Jar |
+Use `networked-26.1.2-<version>.jar` everywhere: on the server, for each player and in singleplayer. It contains
+both parts, and each part only works where it is needed. Players do not have to install it, and it does nothing on servers
+without Networked.
+
+The two parts are also available as separate jars. Do not install them next to the combined jar.
+
+| Where | Separate jar |
 |---|---|
 | Server | `networked-server` |
-| Each player | `networked-client`, optional. It does nothing if the server does not have the server jar |
+| Each player | `networked-client`, optional |
 | Singleplayer | Both |
 
 - **Do not combine it with Async**, which loses items. Most other performance mods work. See
@@ -86,8 +92,9 @@ cd Networked
 
 On Windows, use `.\gradlew` in PowerShell. To work in an IDE, open the folder as a Gradle project.
 
-The jars end up in `server/build/libs` and `client/build/libs`, named like `networked-server-26.1.2-0.4.1.jar`. Each already
-contains the `common` module.
+The jars end up in `server/build/libs`, `client/build/libs` and `combined/build/libs`, named like
+`networked-server-26.1.2-0.4.1.jar`. The server and client jars already contain the `common` module, and the combined jar,
+`networked-26.1.2-0.4.1.jar`, contains those two.
 
 ## Releasing
 
@@ -95,8 +102,8 @@ contains the `common` module.
 2. Publish a [new release](https://github.com/Margoovian/Networked/releases/new) on GitHub from this branch, with a new tag like
    `v0.4.1-26.1.2-neoforge`.
 
-The [release workflow](.github/workflows/release.yml) then builds the server and client jars and attaches them to the release.
-The jars get their version from the tag.
+The [release workflow](.github/workflows/release.yml) then builds the server, client and combined jars and attaches
+them to the release. The jars get their version from the tag.
 
 ## Project layout
 
@@ -105,6 +112,7 @@ The jars get their version from the tag.
 | `common` | The network messages that the server and client share |
 | `server` | Handling actions during a tick, player timers, mining, item claims, waiting for chunks, mob paths, fixes for other mods, lag simulator |
 | `client` | Showing results early, and undoing them if the server disagrees. Smooth movement of mobs and other players |
+| `combined` | No code. Bundles the server and client jars into one jar |
 | `selftest` | Tests that need a running game. A separate mod that is never released |
 | `docs` | [How it works and why](docs/DESIGN.md), and [compatibility tests](docs/COMPATIBILITY.md) |
 | `branding` | Logo, icons, banners, diagrams and their source files |
@@ -128,8 +136,8 @@ To test together with other mods or on a dedicated server, see [docs/COMPATIBILI
 
 ### Trying it by hand
 
-There is no Gradle task for simply playing. Put both jars in the `mods` folder of a NeoForge 26.1.2 instance, set `devTools`
-to true in the server config and restart the world. Operators can then use:
+There is no Gradle task for simply playing. Put the combined jar in the `mods` folder of a NeoForge 26.1.2 instance,
+set `devTools` to true in the server config and restart the world. Operators can then use:
 
 | Command | What it does |
 |---|---|

@@ -24,6 +24,7 @@ tick, so actions wait even on a server without lag, though only for up to 50 ms.
 | `common` | bundled in both | `dev.networked.common` | Payloads, `ServerHooks`, `ClientHooks` |
 | `server` | `networked-server` | `dev.networked.server` | Player lane, player ticks, clock, mining, claims, mob paths, chunks ahead, lag simulator |
 | `client` | `networked-client` | `dev.networked.client` | Prediction display and undo, smooth motion, field of view |
+| `combined` | `networked` | none | Bundles the server and client jars, for sites that install one file per mod |
 | `selftest` | never released | `dev.networked.selftest` | Tests that need a running game |
 
 Packages must not be split across modules: NeoForge crashes if two loaded mods share a package.
