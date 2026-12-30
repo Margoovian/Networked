@@ -124,13 +124,20 @@ final class MockClient {
     /** Moves the player from the server's side. The client confirms at once, so its own movement keeps working. */
     void teleport(Vec3 position) {
         this.player.connection.teleport(position.x, position.y, position.z, 0.0F, 0.0F);
+        this.latestTeleport().ifPresent(packet -> this.player.connection.handleAcceptTeleportPacket(confirmationOf(packet)));
+    }
 
-        Optional<ClientboundPlayerPositionPacket> latestTeleport = this.received.stream()
+    /** The same, but as in a real server, the confirmation waits for the server thread. */
+    void teleportAndSendConfirmation(Vec3 position) {
+        this.player.connection.teleport(position.x, position.y, position.z, 0.0F, 0.0F);
+        this.latestTeleport().ifPresent(packet -> this.send(confirmationOf(packet)));
+    }
+
+    private Optional<ClientboundPlayerPositionPacket> latestTeleport() {
+        return this.received.stream()
                 .filter(ClientboundPlayerPositionPacket.class::isInstance)
                 .map(ClientboundPlayerPositionPacket.class::cast)
                 .reduce((first, second) -> second);
-
-        latestTeleport.ifPresent(packet -> this.player.connection.handleAcceptTeleportPacket(confirmationOf(packet)));
     }
 
     private static ServerboundAcceptTeleportationPacket confirmationOf(ClientboundPlayerPositionPacket packet) {

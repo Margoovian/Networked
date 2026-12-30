@@ -39,7 +39,6 @@ public final class MiningGameTests {
     /** Digs that began this long before now can all be over already. */
     private static final long LONG_AGO_NANOS = 10_000 * NANOS_PER_MILLI;
 
-    private static final int NO_TICK_LIMIT = 10_000_000;
     private static final int MAX_BUILD_HEIGHT = 320;
 
     private static final BlockPos FIRST = new BlockPos(3, 2, 4);
@@ -109,7 +108,7 @@ public final class MiningGameTests {
      * The same in real time, without further packets. The server may stall for seconds while it creates test worlds, so
      * this checks that each block breaks in the first tick that begins after it is due, however late that tick is.
      */
-    @GameTest(batch = "realtime", timeoutTicks = NO_TICK_LIMIT)
+    @GameTest(batch = "realtime", timeoutTicks = GameTest.NO_TICK_LIMIT)
     public static void pendingBlocksBreakWhenDue(GameTestHelper helper) {
         ServerPlayer player = playerWithDirt(helper);
         long[] start = new long[1];
@@ -287,7 +286,7 @@ public final class MiningGameTests {
     }
 
     /** Someone swaps the block while it is waiting. The new block must survive. */
-    @GameTest(batch = "realtime", timeoutTicks = NO_TICK_LIMIT)
+    @GameTest(batch = "realtime", timeoutTicks = GameTest.NO_TICK_LIMIT)
     public static void replacedBlockIsNotBroken(GameTestHelper helper) {
         ServerPlayer player = playerWithDirt(helper);
         long start = System.nanoTime();
