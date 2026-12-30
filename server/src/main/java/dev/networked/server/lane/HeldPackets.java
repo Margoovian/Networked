@@ -9,7 +9,7 @@ import org.jetbrains.annotations.Nullable;
  * What a player does while the chunk that they move into is not ready.
  *
  * <p>Vanilla stops the whole server until such a chunk is there. Here only this player waits, and does everything in the same
- * order as soon as it is. Their client stands still in a missing chunk anyway. Server thread only.
+ * order as soon as it is. Their client goes on over the missing chunk meanwhile. Server thread only.
  */
 public final class HeldPackets {
     private final Queue<LaneTask> tasks = new ArrayDeque<>();
