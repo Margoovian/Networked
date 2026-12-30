@@ -15,6 +15,12 @@ test with a real client.
 | TT20 0.9.4* | Works, also together with the above. Networked keeps the time of players, and TT20 speeds up the rest of the world |
 | Async | **Do not combine**, once it is out for 26.4.1. On Minecraft 1.21.1 items got lost, also with all of Networked's settings off |
 
+## Lithostitched
+
+Tested on 2026-12-30 with Lithostitched 2.0.9. By itself, it stops the server after teleports into new land until that is made.
+Networked prevents this, but on Minecraft 26.4.1 the server still stops there for another reason: Minecraft moves the player when
+their game confirms the teleport, and waits for the chunk.
+
 ## Not on this version
 
 FTB Ultimine, Sable, Create Aeronautics and Waves are not out for Minecraft 26.4.1, so the code that supports them on other

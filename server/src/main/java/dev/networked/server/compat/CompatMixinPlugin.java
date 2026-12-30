@@ -1,17 +1,23 @@
 package dev.networked.server.compat;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import net.neoforged.fml.loading.FMLLoader;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
-/** Applies the mixins into TT20 only if it is there. */
+/** Applies the mixins into other mods only if they are there. */
 public final class CompatMixinPlugin implements IMixinConfigPlugin {
+    private static final Map<String, String> MOD_IDS = Map.of(
+            "LithostitchedStructuresMixin", "lithostitched",
+            "Tt20CalculatorMixin", Tt20.MOD_ID);
+
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        return FMLLoader.getCurrent().getLoadingModList().getModFileById(Tt20.MOD_ID) != null;
+        String mixinName = mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1);
+        return FMLLoader.getCurrent().getLoadingModList().getModFileById(MOD_IDS.get(mixinName)) != null;
     }
 
     @Override
