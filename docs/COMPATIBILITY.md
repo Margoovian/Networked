@@ -44,6 +44,9 @@ without an error from Networked, a lost block or a player put back once the worl
   broken. That was probably left on the ground there by an earlier session, but this is not proven.
 - With bots that travel into new land, some ticks take seconds. The server was then seen waiting for a chunk to find out
   which mobs may spawn there. That is vanilla's own code, and Networked does not change it.
+- Lithostitched 1.8.1 stopped this server after teleports into new land, for up to 2 s at once with a simulated player, and for
+  7 to 9 s in earlier runs. Networked prevents that. In four teleports, all freezes together went from 10.2 s to 2.8 s. What is
+  left comes from creatures at the edge of the land that is there, vaults, and the magic network of another mod.
 
 On 1.21.1, another pack had **Distant Horizons**, which mattered more than anything else there: with the pack's settings it made
 far terrain with 8 threads as soon as somebody joined. If a server with few cores is slow, lower `numberOfThreads` and

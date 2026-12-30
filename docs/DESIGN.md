@@ -106,6 +106,9 @@ when a portal needed a new exit.
 - Nobody stands in an end portal: players fall through it, often into lava. So while the End is not ready, the player stays in
   the portal, does not tick, and `HeldPackets` holds what they do.
 - The dragon fight asks whether its chunks are loaded, but vanilla waited for them. `EnderDragonFightMixin` only looks.
+- Vanilla's `isLoaded` says yes as soon as somebody has asked for a chunk. Lithostitched relies on it when it looks up which
+  structure each player is in, so the server waited after a teleport. `LithostitchedStructuresMixin` looks whether the chunk is
+  really there. Lithostitched looks again a few ticks later.
 
 ### Mods that shorten timers
 
