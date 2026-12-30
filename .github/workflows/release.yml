@@ -1,4 +1,4 @@
-# Builds the server and client jars of a published release and attaches them to it.
+# Builds the server, client and combined jars of a published release and attaches them to it.
 name: Release
 
 on:
@@ -46,4 +46,4 @@ jobs:
       - name: Attach the jars to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" server/build/libs/*.jar client/build/libs/*.jar --clobber
+        run: gh release upload "$TAG" server/build/libs/*.jar client/build/libs/*.jar combined/build/libs/*.jar --clobber
