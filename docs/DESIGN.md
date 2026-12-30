@@ -23,6 +23,7 @@ picking up an item waits for the next tick. When two players want the same item,
 | `common` | bundled in both | `dev.networked.common` | Messages and their channels, `ServerHooks`, `ClientHooks` |
 | `server` | `networked-server` | `dev.networked.server` | Player lane, player ticks, clock, mining, claims, mob paths, lag simulator |
 | `client` | `networked-client` | `dev.networked.client` | Prediction display and undo, smooth motion |
+| `combined` | `networked` | none | Bundles the server and client jars, for sites that install one file per mod |
 | `selftest` | never released | `dev.networked.selftest` | Tests that need a running game |
 
 Packages must not be split across modules: NeoForge crashes if two loaded mods share a package.

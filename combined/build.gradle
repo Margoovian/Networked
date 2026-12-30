@@ -1,0 +1,12 @@
+// One jar for both sides, for sites and launchers that install one file per mod. It has no code of its own.
+base.archivesName = "networked-${minecraft_version}-neoforge"
+
+dependencies {
+    jarJar project(':server')
+    jarJar project(':client')
+}
+
+// The game looks for the icon in each mod's own jar.
+processResources {
+    from project(':common').file('src/main/resources/networked_icon.png')
+}
