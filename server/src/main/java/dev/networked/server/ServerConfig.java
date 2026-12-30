@@ -34,6 +34,10 @@ public final class ServerConfig {
                     "for them, and not the whole server. Movement also needs playerLane.")
             .define("holdAtMissingChunks", true);
 
+    public static final ModConfigSpec.BooleanValue LOAD_CHUNKS_AHEAD = BUILDER
+            .comment("Load the chunks that fast players, such as those who fly, move towards and see before the others.")
+            .define("loadChunksAhead", true);
+
     public static final ModConfigSpec.BooleanValue SEND_MOB_PATHS = BUILDER
             .comment("Tell clients where mobs plan to walk and whom they are after, so that they can show it while the server is frozen.")
             .define("sendMobPaths", true);

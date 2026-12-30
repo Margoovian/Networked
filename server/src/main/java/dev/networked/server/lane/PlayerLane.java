@@ -76,6 +76,7 @@ public final class PlayerLane {
             debt.onAction(System.nanoTime());
         }
 
+        ((PlayerTicks.Owner) sender).networked$chunksAhead().onPacket(packet);
         ORIGIN.set(new Origin(sender, packet));
 
         try {
