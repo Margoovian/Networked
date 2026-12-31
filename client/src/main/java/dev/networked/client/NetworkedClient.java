@@ -26,6 +26,7 @@ public final class NetworkedClient implements ClientHooks {
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         NetworkedCommon.setClientHooks(this);
 
+        NeoForge.EVENT_BUS.addListener(FieldOfView::onClientTick);
         NeoForge.EVENT_BUS.addListener(MiningPredictions::onClientTick);
         NeoForge.EVENT_BUS.addListener(PickupPredictions::onClientTick);
         NeoForge.EVENT_BUS.addListener(SmoothMotion::onClientTick);
