@@ -8,6 +8,7 @@
     "ClientLevelAccessor",
     "ClientPacketListenerMixin",
     "EntityRenderDispatcherMixin",
+    "GameRendererInvoker",
     "InventoryMixin",
     "LivingEntityMixin",
     "LocalPlayerMixin",
