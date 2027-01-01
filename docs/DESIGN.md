@@ -118,8 +118,8 @@ without other mods. Chunks that were ready ahead, and how much of the screen was
 | 50 blocks per second, straight | 3, 9 % | 6, 15 % |
 | 50 blocks per second, a sharp turn every 4 s | 5, 17 % | 7, 20 % |
 
-On 2 threads the server was too slow for any order to be enough. Three flights, one of each kind, were over missing land for
-12.0, 7.5 and 10.9 s without it, and for 11.5, 2.2 and 11.0 s with it.
+On 2 threads the server was too slow for any order to be enough. One flight each was over missing land for this long, without it
+and with it: 12.0 and 11.5 s straight at 33 blocks per second, 7.5 and 2.2 s with turns, and 10.9 and 11.0 s with turns at 50.
 
 ### Teleports and portals
 
