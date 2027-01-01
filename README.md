@@ -93,14 +93,14 @@ cd Networked
 On Windows, use `.\gradlew` in PowerShell. To work in an IDE, open the folder as a Gradle project.
 
 The jars end up in `server/build/libs`, `client/build/libs` and `combined/build/libs`, named like
-`networked-server-1.20.1-neoforge-0.4.1.jar`. The server and client jars already contain the `common` module, and the combined jar,
-`networked-1.20.1-neoforge-0.4.1.jar`, contains those two.
+`networked-server-1.20.1-neoforge-0.5.0.jar`. The server and client jars already contain the `common` module, and the combined jar,
+`networked-1.20.1-neoforge-0.5.0.jar`, contains those two.
 
 ## Releasing
 
 1. Set `mod_version` in `gradle.properties` on this branch, `mc/1.20.1-neoforge`.
 2. Publish a [new release](https://github.com/Margoovian/Networked/releases/new) on GitHub from this branch, with a new tag like
-   `v0.4.1-1.20.1-neoforge`.
+   `v0.5.0-1.20.1-neoforge`.
 
 The [release workflow](.github/workflows/release.yml) then builds the server, client and combined jars and attaches
 them to the release. The jars get their version from the tag.
