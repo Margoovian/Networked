@@ -14,7 +14,8 @@ final class ServerSettings {
                 ServerConfig.REAL_TIME_PLAYERS,
                 ServerConfig.REAL_TIME_MINING,
                 ServerConfig.FAST_ITEM_CLAIMS,
-                ServerConfig.CHEAP_MOVEMENT);
+                ServerConfig.CHEAP_MOVEMENT,
+                ServerConfig.LOAD_CHUNKS_AHEAD);
 
         settings.forEach(setting -> setting.set(on));
     }

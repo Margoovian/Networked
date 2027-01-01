@@ -3,6 +3,7 @@ package dev.networked.common;
 import dev.networked.common.protocol.ClaimItemPayload;
 import dev.networked.common.protocol.ClaimResultPayload;
 import dev.networked.common.protocol.ClaimStatus;
+import dev.networked.common.protocol.FieldOfViewPayload;
 import dev.networked.common.protocol.ServerTickPayload;
 import dev.networked.common.protocol.VerdictPayload;
 import net.minecraft.server.level.ServerPlayer;
@@ -22,6 +23,7 @@ public final class NetworkedCommon {
 
     public NetworkedCommon() {
         ClaimItemPayload.CHANNEL.handleOnServer(NetworkedCommon::handleClaimItem);
+        FieldOfViewPayload.CHANNEL.handleOnServer(NetworkedCommon::handleFieldOfView);
 
         VerdictPayload.CHANNEL.handleOnClient(NetworkedCommon::handleVerdict);
         ClaimResultPayload.CHANNEL.handleOnClient(NetworkedCommon::handleClaimResult);
@@ -46,6 +48,14 @@ public final class NetworkedCommon {
             ClaimResultPayload.CHANNEL.sendTo(player, new ClaimResultPayload(payload.claimId(), payload.entityId(), ClaimStatus.DISABLED, 0));
         } else {
             hooks.onClaimItem(player, payload);
+        }
+    }
+
+    private static void handleFieldOfView(ServerPlayer player, FieldOfViewPayload payload) {
+        ServerHooks hooks = serverHooks;
+
+        if (hooks != null) {
+            hooks.onFieldOfView(player, payload);
         }
     }
 

@@ -9,6 +9,7 @@ import dev.networked.server.ServerConfig;
 import dev.networked.server.clock.ServerClocks;
 import dev.networked.server.clock.Timestamped;
 import dev.networked.server.lane.Arrival;
+import dev.networked.server.lane.ChunksAhead;
 import dev.networked.server.lane.HeldPackets;
 import dev.networked.server.lane.MoveAllowance;
 import dev.networked.server.lane.PlayerLane;
@@ -51,6 +52,9 @@ abstract class ServerGamePacketListenerImplMixin implements PlayerTicks.Owner {
     private final Arrival networked$arrival = new Arrival();
 
     @Unique
+    private final ChunksAhead networked$chunksAhead = new ChunksAhead();
+
+    @Unique
     private final TickDebt networked$debt = new TickDebt();
 
     @Unique
@@ -80,6 +84,11 @@ abstract class ServerGamePacketListenerImplMixin implements PlayerTicks.Owner {
     @Override
     public Arrival networked$arrival() {
         return this.networked$arrival;
+    }
+
+    @Override
+    public ChunksAhead networked$chunksAhead() {
+        return this.networked$chunksAhead;
     }
 
     @WrapWithCondition(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;doTick()V"))
