@@ -27,6 +27,7 @@ public final class NetworkedClient implements ClientHooks {
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         NetworkedCommon.setClientHooks(this);
 
+        MinecraftForge.EVENT_BUS.addListener(FieldOfView::onClientTick);
         MinecraftForge.EVENT_BUS.addListener(MiningPredictions::onClientTick);
         MinecraftForge.EVENT_BUS.addListener(PickupPredictions::onClientTick);
         MinecraftForge.EVENT_BUS.addListener(SmoothMotion::onClientTick);

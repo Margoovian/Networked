@@ -21,8 +21,8 @@ picking up an item waits for the next tick. When two players want the same item,
 | Module | Jar | Package | Contents |
 |---|---|---|---|
 | `common` | bundled in both | `dev.networked.common` | Messages and their channels, `ServerHooks`, `ClientHooks` |
-| `server` | `networked-server` | `dev.networked.server` | Player lane, player ticks, clock, mining, claims, mob paths, lag simulator |
-| `client` | `networked-client` | `dev.networked.client` | Prediction display and undo, smooth motion |
+| `server` | `networked-server` | `dev.networked.server` | Player lane, player ticks, clock, mining, claims, mob paths, chunks ahead, lag simulator |
+| `client` | `networked-client` | `dev.networked.client` | Prediction display and undo, smooth motion, field of view |
 | `combined` | `networked` | none | Bundles the server and client jars, for sites that install one file per mod |
 | `selftest` | never released | `dev.networked.selftest` | Tests that need a running game |
 
@@ -88,6 +88,33 @@ over new land on 4 threads: 3 to 4 s out of 22 s, and up to 1.7 s at once. Now o
 - After 10 s, vanilla handles the packet and waits, as without Networked.
 
 Not covered: mods or blocks that look into a missing chunk.
+
+### Flying fast
+
+Vanilla puts every chunk in view in a queue, nearest first, and makes only four at a time. Whoever flies fast reaches the edge of
+what is there before the rest is done. `ChunksAhead` changes the order of that queue and nothing else: chunks ahead count as if
+they were nearer, and those to the side, behind the player or off the screen come later.
+
+- It asks for no extra chunks and does not make them any faster. `PlayerTicketTrackerMixin` only changes the place that vanilla
+  gives a chunk in its queue, and `DistanceManagerMixin` has the places worked out again every 5 ticks.
+- Everything within 2 chunks stays first, wherever the player goes. Chunks that are nearer to somebody else keep their place.
+- `View` works out what is on the screen from where the player looks and from the field of view, which the client jar sends
+  when it changes by 5 degrees. This includes zooming and flying. For players without it, vanilla's default is used.
+- It uses what the client sent last, not where the server has the player, who may be held at a missing chunk.
+- Slower players than 10 blocks per second get nothing, because vanilla is quick enough for them.
+
+On 26.x, `ChunksAhead` asks for more chunks at once instead. That was tried here first and made sharp turns worse than vanilla. The
+server is already as busy as it can be on this version, so more requests do not make more land. Chunks far ahead also cost more,
+because each needs half-made ones around it, and after a turn they were made for nothing.
+
+Measured on 2027-01-01 with a simulated player over new land, at the same time with and without it, on 4 threads (2 cores) each,
+without other mods. Chunks that were ready ahead, and how much of the screen was there, in flights of 12 s:
+
+| Flight | Off | On |
+|---|---|---|
+| 33 blocks per second, a sharp turn every 4 s | 6, 30 % | 8, 31 % |
+| 50 blocks per second, straight | 5, 18 % | 8, 22 % |
+| 50 blocks per second, a sharp turn every 4 s | 6, 28 % | 9, 29 % |
 
 ### Teleports and portals
 
